@@ -23,6 +23,10 @@ export default defineConfig({
 				worker: "cloudflare-sip-demo",
 				exportName: "Announcer",
 			}),
+			LIMITER: bindings.durableObject({
+				worker: "cloudflare-sip-demo",
+				exportName: "CallLimiter",
+			}),
 			AI: bindings.ai({}),
 			// Secrets the Worker reads. Values come from .dev.vars locally and `wrangler secret bulk` / `--secrets-file` when deployed.
 			REALTIME_SFU_APP_ID: bindings.secret(),
@@ -39,6 +43,9 @@ export default defineConfig({
 				storage: "sqlite",
 			}),
 			Announcer: exports.durableObject({
+				storage: "sqlite",
+			}),
+			CallLimiter: exports.durableObject({
 				storage: "sqlite",
 			}),
 		},

@@ -3,6 +3,7 @@ import { decodePacket, encodePacket, g711To16k, guessLaw, monoToStereo, type G71
 import SYSTEM_PROMPT from "./system-prompt.md";
 import { runTool, TOOLS } from "./tools";
 import { FRAME_MONO_BYTES, FRAME_MS, FRAME_SAMPLES, RATE, TTS, VOICE } from "./voice";
+import type { CallLimiter } from "./limiter";
 import { Sfu, SfuError, type Track } from "./sfu";
 
 const LLM = "@cf/daily-co/phonellm-mini-alpha-2";
@@ -12,7 +13,16 @@ const STT_RATE = 16_000; // what we send Flux: the caller is 8 kHz G.711, upsamp
 
 const GREETING = "Good day, and welcome to the Cloudflare SIP demo line. How may I be of service?";
 
+// This line is public, so every call is capped: Cloudflare has no max-duration setting for SIP calls
+// (only inactivity timeouts), so a Durable Object alarm ends it with a polite goodbye.
+const MAX_CALL_MS = 60_000;
+const MAX_CONCURRENT_CALLS = 5; // across all callers; extra callers get a busy signal
+const TIME_UP = "I'm afraid that's all the time we have for this demo. Thank you ever so much for calling, and cheerio.";
+
 type SipEvent = { id: string; type: string; callId: string; destination?: string };
+
+// The generated Env types don't know which class a Durable Object binding holds, so say so for RPC calls.
+const limiterFor = (env: Env) => env.LIMITER.get(env.LIMITER.idFromName("agent")) as unknown as DurableObjectStub<CallLimiter>;
 
 /** HMAC of the call id, used as the secret in the adapter URLs we hand to Cloudflare. */
 export async function adapterToken(secret: string, callId: string): Promise<string> {
@@ -47,6 +57,8 @@ export class AgentCall extends DurableObject<Env> {
   #ttsAbort: AbortController | null = null;
   #speaking = false;
   #turn = 0; // bumped on every barge-in / new reply so stale work stops
+  #closing = false; // time is up: say goodbye, ignore the caller, hang up
+  #holdsSlot = false; // we took one of the concurrent-call slots and must give it back
   #history: Record<string, unknown>[] = [{ role: "system", content: SYSTEM_PROMPT }];
 
   async fetch(request: Request): Promise<Response> {
@@ -67,11 +79,29 @@ export class AgentCall extends DurableObject<Env> {
       if (await this.ctx.storage.get(seen)) return new Response(null, { status: 204 });
       await this.ctx.storage.put(seen, Date.now());
       this.#callId = event.callId;
+      await this.ctx.storage.put("callId", event.callId); // the alarm needs it if this object was evicted
       if (event.type === "sip.incoming_call") this.ctx.waitUntil(this.#start(origin));
       else if (event.type === "sip.call_ended") this.ctx.waitUntil(this.#teardown("call ended"));
       return new Response(null, { status: 204 });
     }
     return new Response("not found", { status: 404 });
+  }
+
+  /** The time limit: say goodbye, let it play out, then end the call on the SIP side. */
+  async alarm() {
+    if (this.#ended) return;
+    this.#callId ||= (await this.ctx.storage.get<string>("callId")) ?? "";
+    if (!this.#callId) return;
+    console.log("call time limit reached", this.#callId);
+    this.#closing = true;
+    this.#turn++; // drops any reply in flight
+    this.#ttsAbort?.abort();
+    this.#pcm = new Uint8Array(0);
+    await this.#say(TIME_UP, this.#turn);
+    for (let waited = 0; this.#pcm.length > 0 && waited < 12_000; waited += 50) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 500)); // let the last word out
+    await this.#sfu.terminateCall(this.#callId, "time_limit").catch((error) => console.error("terminate failed", error));
+    await this.#teardown("time limit");
   }
 
   // ---- call setup ----
@@ -80,9 +110,18 @@ export class AgentCall extends DurableObject<Env> {
     if (this.#started) return;
     this.#started = true;
     try {
+      // The line is public, so only MAX_CONCURRENT_CALLS calls run at once. The rest hear a busy tone.
+      if (!(await limiterFor(this.env).acquire(this.#callId, MAX_CONCURRENT_CALLS, MAX_CALL_MS * 2))) {
+        console.log("line busy, rejecting", this.#callId);
+        this.#ended = true; // nothing to tear down
+        await this.#sfu.rejectCall(this.#callId, 486, "Busy Here").catch((error) => console.error("reject failed", error));
+        return;
+      }
+      this.#holdsSlot = true;
       // Accept in silence first: the agent's track does not exist until our ingest socket is up.
       const state = await this.#sfu.acceptCall(this.#callId, []);
       if (!state.callsIngress) throw new SfuError(200, "no_callsIngress");
+      await this.ctx.storage.setAlarm(Date.now() + MAX_CALL_MS);
 
       const token = await adapterToken(this.env.SIP_SIGNING_SECRET, this.#callId);
       const wss = origin.replace(/^http/, "ws");
@@ -104,6 +143,11 @@ export class AgentCall extends DurableObject<Env> {
     if (this.#ended) return;
     this.#ended = true;
     console.log("agent teardown", this.#callId, why);
+    this.ctx.storage.deleteAlarm().catch(() => {});
+    if (this.#holdsSlot) {
+      this.#holdsSlot = false;
+      limiterFor(this.env).release(this.#callId).catch(() => {});
+    }
     if (this.#pacer) clearInterval(this.#pacer);
     this.#ttsAbort?.abort();
     for (const ws of [this.#ingest, this.#flux]) {
@@ -216,7 +260,7 @@ export class AgentCall extends DurableObject<Env> {
   }
 
   #onFlux(data: unknown) {
-    if (typeof data !== "string") return;
+    if (typeof data !== "string" || this.#closing) return;
     let msg: { event?: string; transcript?: string };
     try {
       msg = JSON.parse(data);

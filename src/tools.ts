@@ -1,7 +1,8 @@
+import { XMAS_TOOLS, runXmasTool } from "./christmas";
 import { HERO_TOOLS, runHeroTool } from "./heroes";
 import { ORDER_TOOLS, runOrderTool } from "./orders";
 
-export const TOOLS = [...ORDER_TOOLS, ...HERO_TOOLS];
+export const TOOLS = [...ORDER_TOOLS, ...HERO_TOOLS, ...XMAS_TOOLS];
 
 /** Run a tool the model asked for. Always returns something JSON-serialisable, never throws. */
 export async function runTool(name: string, argsJson: string): Promise<unknown> {
@@ -13,7 +14,7 @@ export async function runTool(name: string, argsJson: string): Promise<unknown> 
   }
   try {
     if (name === "get_superhero") return await runHeroTool(args);
-    return runOrderTool(name, args) ?? { error: `unknown tool ${name}` };
+    return runOrderTool(name, args) ?? (await runXmasTool(name, args)) ?? { error: `unknown tool ${name}` };
   } catch (error) {
     console.error("tool failed", name, error);
     return { error: "the lookup service is not responding" };

@@ -1,11 +1,12 @@
 import { AgentCall, adapterToken } from "./agent";
 import { Announcer } from "./announcer";
+import { CallLimiter } from "./limiter";
 import { getOrder } from "./orders";
 import { Room } from "./room";
 import { Sfu, SfuError } from "./sfu";
 import { verifySipEvent } from "./verify";
 
-export { AgentCall, Announcer, Room };
+export { AgentCall, Announcer, CallLimiter, Room };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
