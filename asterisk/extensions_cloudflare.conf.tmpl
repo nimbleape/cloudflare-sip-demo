@@ -1,0 +1,15 @@
+; Include from extensions.conf:  #include extensions_cloudflare.conf
+; Rendered by asterisk/render.sh into asterisk/out/.
+
+[from-twilio]
+; Any call from Twilio goes to Cloudflare. DEFAULT_DEST (set when rendering, default `room`) picks which demo
+; answers: `room` is the shared conference, `agent` is the AI assistant. Every caller gets the same one.
+; ';' is escaped as '\;' because a bare one starts a comment in extensions.conf.
+; Dial an explicit URI so the Cloudflare token is in the user part and ;destination= is kept.
+exten => _[+0-9].,1,NoOp(Twilio call ${CALLERID(num)} -> ${EXTEN})
+ same => n,Set(DEST=@DEFAULT_DEST@)
+ same => n,Dial(PJSIP/cloudflare/sip:@SIP_USERNAME@@sip.rtc.live.cloudflare.com:5061\;transport=tls\;destination=${DEST},45)
+ same => n,Hangup()
+
+[from-cloudflare]
+exten => _[+0-9].,1,Hangup()

@@ -1,0 +1,21 @@
+# Copy to .dev.vars and fill in. .dev.vars is git-ignored; never commit real values.
+# The first five are also uploaded as Worker secrets (see README / NOTES.md): wrangler secret bulk
+
+# SFU app ID and its secret. `cf realtime sfu apps create --name sip-demo` prints both; the secret is shown only once.
+REALTIME_SFU_APP_ID=
+REALTIME_SFU_BEARER_TOKEN=
+
+# Webhook signing secret: 64 lowercase hex characters. Generate with: openssl rand -hex 32
+SIP_SIGNING_SECRET=
+
+# Id of the SIP config (POST /sip/configs returns it). Webhooks for any other config are rejected.
+SIP_CONFIG_ID=
+
+# Passcode for the browser conference room. The room has no UI at the moment, so this is unused.
+ROOM_PASSCODE=
+
+# The next three come from the same SIP config response and are NOT used by the Worker.
+# asterisk/render.sh reads them to fill in the Asterisk templates. The password is shown only once.
+SIP_URI=
+SIP_USERNAME=
+SIP_PASSWORD=

@@ -1,0 +1,72 @@
+; Asterisk (PJSIP) -> Cloudflare Realtime SFU SIP dial-in.
+; Rendered by asterisk/render.sh into asterisk/out/ (git-ignored) with real credentials.
+; Include from pjsip.conf:  #include pjsip_cloudflare.conf
+; Edit the three <PLACEHOLDERS> that depend on your box before use.
+
+; ---- TLS client transport (Cloudflare requires TLS or TCP; plain RTP only) ----
+[transport-cloudflare]
+type=transport
+protocol=tls
+bind=0.0.0.0:5061
+method=tlsv1_2
+verify_server=yes
+ca_list_file=/etc/ssl/certs/ca-certificates.crt
+; Cloudflare needs a PUBLIC IPv4 in Via/Contact and in the SDP:
+external_signaling_address=<PUBLIC_IPV4>
+external_media_address=<PUBLIC_IPV4>
+local_net=<LOCAL_CIDR, e.g. 192.168.0.0/16>
+
+; ---- The Cloudflare endpoint: digest creds are stored here, which a carrier trunk cannot do ----
+[cloudflare-auth]
+type=auth
+auth_type=userpass
+username=@SIP_USERNAME@
+password=@SIP_PASSWORD@
+
+[cloudflare]
+type=aor
+; NB: a bare ';' starts a comment in Asterisk config files, so URI parameters are escaped.
+contact=sip:@SIP_USERNAME@@sip.rtc.live.cloudflare.com:5061\;transport=tls
+
+[cloudflare]
+type=endpoint
+transport=transport-cloudflare
+aors=cloudflare
+outbound_auth=cloudflare-auth
+context=from-cloudflare
+disallow=all
+allow=alaw,ulaw
+media_encryption=no
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+from_user=@SIP_USERNAME@
+from_domain=sip.rtc.live.cloudflare.com
+dtmf_mode=none
+
+; ---- Inbound from Twilio Elastic SIP Trunking (Twilio -> Asterisk is plain carrier config) ----
+[twilio]
+type=endpoint
+transport=transport-udp
+context=from-twilio
+disallow=all
+allow=ulaw,alaw
+media_encryption=no
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+; Identify Twilio by source address. Fill in Twilio's published signalling ranges.
+[twilio]
+type=identify
+endpoint=twilio
+match=<TWILIO_SIGNALLING_CIDR_1>
+match=<TWILIO_SIGNALLING_CIDR_2>
+
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+external_signaling_address=<PUBLIC_IPV4>
+external_media_address=<PUBLIC_IPV4>
+local_net=<LOCAL_CIDR, e.g. 192.168.0.0/16>
