@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 520" width="1060" height="520" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="Phone calls and WhatsApp calls both arrive in the SFU, reach their own Durable Object, and share one voice agent that uses Workers AI">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="518" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<text x="150" y="40" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">WAYS IN</text>
+<text x="560" y="40" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">CLOUDFLARE</text>
+<rect x="290" y="52" width="740" height="410" rx="14" fill="#fff3e6" stroke="#f6821f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="28" y="92" width="236" height="96" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="146.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Phone</text>
+<text x="146.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">Twilio, Asterisk, then SIP</text>
+<rect x="28" y="284" width="236" height="96" rx="12" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="146.0" y="326.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">WhatsApp</text>
+<text x="146.0" y="345.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">Meta webhook + SDP offer</text>
+<rect x="318" y="92" width="160" height="96" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="398.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SIP dial-in</text>
+<text x="398.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">track + signed webhook</text>
+<rect x="318" y="284" width="160" height="96" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="398.0" y="326.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SFU session</text>
+<text x="398.0" y="345.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">one bidirectional line</text>
+<rect x="530" y="92" width="170" height="96" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="615.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">AgentCall</text>
+<text x="615.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">Durable Object</text>
+<rect x="530" y="284" width="170" height="96" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="615.0" y="326.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">WhatsAppCall</text>
+<text x="615.0" y="345.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">Durable Object</text>
+<line x1="266" y1="140" x2="316" y2="140" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="266" y1="332" x2="316" y2="332" stroke="#1fa855" stroke-width="2" marker-end="url(#ag)"/>
+<line x1="480" y1="140" x2="528" y2="140" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<line x1="480" y1="332" x2="528" y2="332" stroke="#1fa855" stroke-width="2" marker-end="url(#ag)"/>
+<rect x="752" y="150" width="130" height="130" rx="14" fill="#f1eafe" stroke="#7c3aed" stroke-width="2"/>
+<text x="817" y="205" font-size="15" fill="#7c3aed" font-weight="700" text-anchor="middle">VoiceAgent</text>
+<text x="817" y="226" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">one class,</text>
+<text x="817" y="243" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">two doors</text>
+<path d="M702 140 C730 140 730 190 750 200" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#ap)"/>
+<path d="M702 332 C730 332 730 240 750 230" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#ap)"/>
+<rect x="916" y="96" width="102" height="68" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="967.0" y="124.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Flux</text>
+<text x="967.0" y="143.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">speech to text</text>
+<line x1="884" y1="215" x2="914" y2="130" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#ap)"/>
+<rect x="916" y="184" width="102" height="68" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="967.0" y="212.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">phonellm-mini</text>
+<text x="967.0" y="231.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">the LLM</text>
+<line x1="884" y1="215" x2="914" y2="218" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#ap)"/>
+<rect x="916" y="272" width="102" height="68" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="967.0" y="300.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Aura 2</text>
+<text x="967.0" y="319.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">text to speech</text>
+<line x1="884" y1="215" x2="914" y2="306" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#ap)"/>
+<rect x="916" y="360" width="102" height="68" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="967.0" y="388.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Tools</text>
+<text x="967.0" y="407.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">lookups</text>
+<line x1="884" y1="215" x2="914" y2="394" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#ap)"/>
+<text x="967" y="84" font-size="11" fill="#f6821f" font-weight="600" text-anchor="middle">WORKERS AI</text>
+<text x="530" y="500" font-size="13" fill="#6b7280" font-weight="400" text-anchor="middle">Same agent, same limits: one minute per call, five calls at a time.</text>
+</svg>

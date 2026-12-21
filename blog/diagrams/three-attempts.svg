@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 430" width="1060" height="430" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="Three attempts to connect WhatsApp to the SFU: two ICE-lite agents never connect, a passive DTLS answer stalls, and an active answer works">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="428" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<rect x="24" y="24" width="326" height="382" rx="14" fill="#fff" stroke="#dc2626" stroke-width="1.8"/>
+<circle cx="54" cy="56" r="14" fill="#dc2626"/>
+<text x="54" y="61" font-size="14" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="78" y="61" font-size="14.5" fill="#1f2937" font-weight="700" text-anchor="start">Normal session</text>
+<rect x="46" y="92" width="282" height="54" rx="10" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="187.0" y="113.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Meta</text>
+<text x="187.0" y="132.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">ice-lite</text>
+<rect x="46" y="196" width="282" height="54" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="187.0" y="217.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SFU</text>
+<text x="187.0" y="236.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">ice-lite</text>
+<line x1="147.0" y1="148" x2="147.0" y2="194" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+<line x1="227.0" y1="194" x2="227.0" y2="148" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+<text x="187.0" y="176" font-size="15" fill="#dc2626" font-weight="700" text-anchor="middle">?</text>
+<text x="187.0" y="286" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">Both sides answer a=ice-lite.</text>
+<text x="187.0" y="306" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">Neither sends the first check.</text>
+<rect x="107.0" y="344" width="160" height="34" rx="17.0" fill="#fdecec" stroke="#dc2626" stroke-width="1.5"/>
+<text x="187.0" y="366.0" font-size="13" fill="#dc2626" font-weight="600" text-anchor="middle">✕  no audio</text>
+<rect x="370" y="24" width="326" height="382" rx="14" fill="#fff" stroke="#dc2626" stroke-width="1.8"/>
+<circle cx="400" cy="56" r="14" fill="#dc2626"/>
+<text x="400" y="61" font-size="14" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="424" y="61" font-size="14.5" fill="#1f2937" font-weight="700" text-anchor="start">thirdparty=true</text>
+<rect x="392" y="92" width="282" height="54" rx="10" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="533.0" y="113.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Meta</text>
+<text x="533.0" y="132.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">ice-lite, expects active</text>
+<rect x="392" y="196" width="282" height="54" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="533.0" y="217.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SFU</text>
+<text x="533.0" y="236.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">full ICE, passive</text>
+<line x1="493.0" y1="148" x2="493.0" y2="194" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+<line x1="573.0" y1="194" x2="573.0" y2="148" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+<text x="533.0" y="176" font-size="15" fill="#dc2626" font-weight="700" text-anchor="middle">?</text>
+<text x="533.0" y="286" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">SFU now sends ICE checks,</text>
+<text x="533.0" y="306" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">but answers setup:passive.</text>
+<text x="533.0" y="326" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">Both wait for a DTLS handshake.</text>
+<rect x="453.0" y="344" width="160" height="34" rx="17.0" fill="#fdecec" stroke="#dc2626" stroke-width="1.5"/>
+<text x="533.0" y="366.0" font-size="13" fill="#dc2626" font-weight="600" text-anchor="middle">✕  no audio</text>
+<rect x="716" y="24" width="326" height="382" rx="14" fill="#fff" stroke="#16a34a" stroke-width="1.8"/>
+<circle cx="746" cy="56" r="14" fill="#16a34a"/>
+<text x="746" y="61" font-size="14" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="770" y="61" font-size="14.5" fill="#1f2937" font-weight="700" text-anchor="start">thirdparty=true + strip ice-lite</text>
+<rect x="738" y="92" width="282" height="54" rx="10" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="879.0" y="113.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Meta</text>
+<text x="879.0" y="132.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">ice-lite, server</text>
+<rect x="738" y="196" width="282" height="54" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="879.0" y="217.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SFU</text>
+<text x="879.0" y="236.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">full ICE, DTLS client</text>
+<line x1="839.0" y1="194" x2="839.0" y2="148" stroke="#16a34a" stroke-width="2" marker-end="url(#an)"/>
+<line x1="919.0" y1="148" x2="919.0" y2="194" stroke="#16a34a" stroke-width="2" marker-end="url(#an)"/>
+<text x="879.0" y="176" font-size="11" fill="#16a34a" font-weight="700" text-anchor="middle">ICE + DTLS</text>
+<text x="879.0" y="286" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">SFU answers setup:active</text>
+<text x="879.0" y="306" font-size="12.5" fill="#6b7280" font-weight="400" text-anchor="middle">and starts the DTLS handshake.</text>
+<rect x="799.0" y="344" width="160" height="34" rx="17.0" fill="#e8f7ee" stroke="#16a34a" stroke-width="1.5"/>
+<text x="879.0" y="366.0" font-size="13" fill="#16a34a" font-weight="600" text-anchor="middle">✓  audio both ways</text>
+</svg>

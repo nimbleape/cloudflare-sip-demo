@@ -11,15 +11,13 @@ Both ways in end at one voice agent. A SIP call arrives as an SFU track, a Whats
 
 It did not work first time. This post covers how it is put together, and the three things that stopped WhatsApp audio from connecting. The last of those is worth knowing if you are connecting any third-party WebRTC peer to the SFU.
 
+> **Read this before copying anything here.** The thing that makes it work is a session flag, `thirdparty=true`, that is **not in Cloudflare's documentation**. We only know it exists because Cloudflare pointed us at a legacy example. The `a=ice-lite` workaround later in the post is our own, found by probing the SFU. Neither is a supported feature as far as we know, and both could change or stop working without notice. Treat this as an experiment, not a recipe for production.
+
 ## The shape of it
 
-```
-Phone ─► Twilio ─► Asterisk ─► Cloudflare SIP ─┐
-                                               ├─► SFU ─► Worker + Durable Object ─► VoiceAgent
-WhatsApp ─► Meta ─► webhook + SDP ─► Worker ───┘                                   (Flux, LLM, Aura)
-```
+![Phone calls and WhatsApp calls arrive through separate doors, each with its own Durable Object, and share one VoiceAgent that uses Workers AI.](/_emdash/api/media/file/01MACGB5N6YYPX46HMJD42P488.01MACGB5QTEB5KA0JYM55353VT.png)
 
-The agent is the same code as before, moved into a transport-agnostic `VoiceAgent` class. It takes 16 kHz mono PCM in (`hear`), plays 48 kHz audio out (`playTo`), does barge-in, and runs the tool loop. The SIP Durable Object and the new WhatsApp Durable Object are thin shells around it. They only know how to get audio to and from their kind of call.
+The agent is the same code as before, moved into a transport-agnostic `VoiceAgent` class. It takes mono PCM in (`hear`) at whatever rate it opens Flux at, plays 48 kHz audio out (`playTo`), does barge-in, and runs the tool loop. The SIP Durable Object and the new WhatsApp Durable Object are thin shells around it. They only know how to get audio to and from their kind of call.
 
 ## How WhatsApp calling works
 
@@ -62,6 +60,8 @@ A WebRTC test peer proved that part works. Meta, though, would not connect.
 
 We watched real calls fail three different ways. Each failure had a different cause.
 
+![Three attempts to connect WhatsApp to the SFU: both ICE-lite means no audio, a passive DTLS answer means no audio, an active answer with ice-lite stripped works.](/_emdash/api/media/file/01MACGB65XX54YDHZRF3XG3MEH.01MACGB68G71K4KGXBR2VK5J8N.png)
+
 **1. Two ICE-lite agents never connect.** Meta's offer says `a=ice-lite`. A lite agent never starts connectivity checks; it only answers them. A normal SFU session also answers `a=ice-lite`. With two lite sides, nobody sends the first check, and a call that Meta accepted without error carries no audio. We confirmed this live, and reported it to Cloudflare.
 
 **2. `thirdparty=true` makes the SFU a full ICE agent.** Cloudflare pointed us at an old example, [`openai-webrtc-relay`](https://github.com/cloudflare/realtime-examples/tree/main/openai-webrtc-relay), which connects the SFU to OpenAI's WebRTC API. It creates the session with a query parameter:
@@ -70,25 +70,29 @@ We watched real calls fail three different ways. Each failure had a different ca
 POST /sessions/new?thirdparty=true
 ```
 
-That is the "special option". Its README labels the example legacy, and we found no other mention of the flag, so treat it as an undocumented switch that could change. With it, the SFU's answer has no `a=ice-lite` and the SFU runs ICE itself.
+**This flag is undocumented.** When we checked on 21 December 2026, the SFU's API reference listed one optional query parameter for `sessions/new`, `correlationId`, and nothing else. The only place we found `thirdparty` is that legacy example, and its README says not to use it as a production starting point. Cloudflare told us the option exists. Nobody has told us that it is supported, what it guarantees, or that it will keep its name or behaviour. With it, the SFU's answer has no `a=ice-lite` and the SFU runs ICE itself.
 
-**3. The DTLS role was still wrong.** The call connected at the WhatsApp level and stayed up, but there was still no audio, and the SFU reported `Session appears to be disconnected`. The answer said `a=setup:passive`, which makes the SFU the DTLS server. Meta expects the answerer to be `active`, so both sides waited for a handshake the other was never going to start.
+**3. The DTLS role was still wrong.** The call connected at the WhatsApp level and stayed up, but there was still no audio, and the SFU reported `Session appears to be disconnected`. The answer said `a=setup:passive`, which makes the SFU the DTLS server. Meta expects the answerer to be `active`, so both sides waited for a handshake the other was never going to start. So it seems as though `thirdparty=true` only does half the required job: the SFU now takes part in ICE properly, but it still doesn't take the DTLS role that Meta expects.
 
-By probing the SFU with test offers, we saw that it answered `passive` whenever the offer contained `a=ice-lite`, and `active` when it didn't. So we strip that one line from Meta's offer before the SFU sees it:
+By probing the SFU with test offers, we saw that it answered `passive` whenever the offer contained `a=ice-lite`, and `active` when it didn't. So we strip that one line from Meta's offer before the SFU sees it. That rests on behaviour we saw by probing, not on anything written down:
 
 ```ts
 const offerForSfu = metaOffer.replace(/^a=ice-lite\r?\n/gm, "");
 ```
 
-With `thirdparty=true` the SFU is a full ICE agent, so it still starts the connectivity checks itself. The answer now says `setup:active` and the call carries audio both ways.
+With `thirdparty=true` the SFU is a full ICE agent, so it still starts the connectivity checks itself. The answer now says `setup:active` and the call carries audio both ways. This is the whole sequence:
 
-That is a workaround rather than a recommendation. We are passing this on to Cloudflare, and the right fix is probably for the SFU to choose its DTLS role the way a full ICE agent should, whatever the offer says about ICE.
+![The sequence of a WhatsApp call: offer from Meta, strip ice-lite, new thirdparty session, active answer, accept, ICE and DTLS, then the egress adapter and the agent pull.](/_emdash/api/media/file/01MACGB66G54FPBZRCBF3MA1N2.01MACGB68WHPPMAE8MKJEMG41D.png)
+
+That is a workaround rather than a recommendation. We have asked Cloudflare whether `thirdparty` is meant to be supported, and whether it should also take the DTLS role that a WhatsApp-style peer expects. At the time of writing we haven't had an answer. The right fix is probably for the SFU to choose its DTLS role the way a full ICE agent should, whatever the offer says about ICE.
 
 ## Getting the caller's audio
 
 On the SIP side, the caller was a track we could read through a WebSocket adapter. WhatsApp works the same way: an egress adapter on `wa-mic` streams the caller's audio to the Durable Object.
 
-The format differs. For a SIP call, the adapter gives G.711 at 8 kHz. For a WebRTC track like this one, it gives **48 kHz stereo signed 16-bit PCM**, 3840 bytes per 20 ms frame. We average the two channels and take every three samples down to 16 kHz mono, which is what the speech-to-text expects. The agent's audio goes the other way through an ingest adapter and reaches WhatsApp as Opus.
+The format differs. For a SIP call, the adapter gives G.711 at 8 kHz. For a WebRTC track like this one, it gives **48 kHz stereo signed 16-bit PCM**, 3840 bytes per 20 ms frame. Deepgram's docs recommend 16 kHz for Flux, but list 48 kHz as supported too, so for WhatsApp we skip the downsample. We average the two channels and send Flux the 48 kHz audio as it is, opening it with `sample_rate: "48000"`. SIP calls stay at 16 kHz, because G.711 is only 8 kHz at the source and there is nothing higher to send. We run WhatsApp at 48 kHz as a technical showcase. Flux transcribed our test sentence correctly, but we haven't compared it against 16 kHz, so we can't say it is any more accurate.
+
+The agent's audio goes the other way through an ingest adapter, which we ask Aura 2 to generate at 48 kHz, and it reaches WhatsApp as Opus.
 
 Two timing details cost us a few calls:
 
@@ -103,16 +107,18 @@ Barge-in, the tool calls and the Aura voice are all unchanged. The agent works o
 
 ## What to watch for
 
-- **Tokens.** We used a Meta user token and it expired during testing. Meta answered the `pre_accept` with an authentication error, and the only symptom was a call that rang out. Use a system-user token, and log Graph errors.
-- **SIP mode switches the calling API off.** If you enable SIP on a WhatsApp number, the Graph calling endpoints stop working. Pick one.
-- **The webhook is per app unless you override it.** You can set a different callback URL for a single number, which is how we tested without disturbing other apps on the same account.
+- **Tokens.** To get going quickly we used a personal Meta user token. We knew it would expire, and it did, partway through testing. Meta answered the `pre_accept` with an authentication error, and the only symptom was a call that rang out. If you're building this, skip the shortcut and start with a System User token, which can be set never to expire. Either way, log Graph errors.
+- **The WhatsApp webhook is per app unless you override it.** You can set a different callback URL for a single WhatsApp number, which is how we tested without disturbing other apps on the same account.
 - **Strip non-SHA-256 fingerprints.** Meta rejects anything other than SHA-256, and the SFU can list more than one.
 - **Dedupe webhooks.** Meta retries, so key on the event and call ID.
-- **Beta features.** `thirdparty` is undocumented, and SIP dial-in is in beta. Expect to re-test after changes.
+- **Undocumented behaviour.** Two things here have no documentation behind them: the `thirdparty=true` session flag, and the SFU's DTLS role depending on whether the offer contains `a=ice-lite`. We have asked Cloudflare about both and are waiting to hear back. Until then, pin a test call to your deploys and re-run it after any SFU change, and ask Cloudflare before you build a product on either.
+- **Beta features.** SIP dial-in is in beta too, so expect to re-test after changes.
 
 ## Was it worth it?
 
-Yes. One agent now answers a phone number and a WhatsApp number, and the Cloudflare account holds both. Most of the effort went into the media handshake, which happens in a dozen lines of SDP, and almost none went into the agent.
+Yes, with a caveat. One agent now answers a phone number and a WhatsApp number, and the Cloudflare account holds both, though the WhatsApp half leans on an undocumented flag. Most of the effort went into the media handshake, which happens in a dozen lines of SDP, and almost none went into the agent.
+
+Where that leaves us is a fully horizontally scaling voice agent that runs entirely on Cloudflare, in HD audio, with calls coming from WhatsApp. And it is one agent behind one number: ring [+44 1304 796732](tel:+441304796732) from an ordinary phone and the call arrives over the phone network, or [open the same number in WhatsApp](https://wa.me/441304796732) and tap the call button, and it arrives through Meta. Both end up talking to the same agent. Every call is its own Durable Object, so there is no server of ours to size or keep warm. Speech-to-text, the LLM and text-to-speech are all reached through the Workers AI binding, so there are no AI provider keys to create, store or rotate, and between WhatsApp and Workers AI nothing in the path is ours. Our demo caps it at five calls at once, but that is a limit we chose to protect the demo, not one in the design.
 
 If you want to connect another third-party WebRTC peer to the SFU, the lessons carry over. Use a `thirdparty` session, check which side takes which DTLS role, and expect to retry anything that depends on the connection being up.
 

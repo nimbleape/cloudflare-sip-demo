@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 350" width="1060" height="350" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="Every caller has their own mix: the other phones, the browser microphones and, for one caller only, a spoken announcement">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="348" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<text x="120" y="44" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">EACH CALLER</text>
+<text x="560" y="44" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">HEARS THIS MIX</text>
+<text x="930" y="44" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle"></text>
+<rect x="28" y="62" width="184" height="66" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="120.0" y="99.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Phone A</text>
+<line x1="214" y1="95" x2="258" y2="95" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<rect x="262" y="62" width="770" height="66" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<rect x="282" y="80" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="327.0" y="100.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone B</text>
+<rect x="384" y="80" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="429.0" y="100.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone C</text>
+<rect x="486" y="80" width="122" height="30" rx="15.0" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="547.0" y="100.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Browser mic</text>
+<rect x="620" y="80" width="130" height="30" rx="15.0" fill="#f1eafe" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="685.0" y="100.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Announcement</text>
+<text x="766" y="100" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">only A, while it plays</text>
+<rect x="28" y="148" width="184" height="66" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="120.0" y="185.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Phone B</text>
+<line x1="214" y1="181" x2="258" y2="181" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<rect x="262" y="148" width="770" height="66" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<rect x="282" y="166" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="327.0" y="186.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone A</text>
+<rect x="384" y="166" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="429.0" y="186.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone C</text>
+<rect x="486" y="166" width="122" height="30" rx="15.0" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="547.0" y="186.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Browser mic</text>
+<rect x="28" y="234" width="184" height="66" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="120.0" y="271.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Phone C</text>
+<line x1="214" y1="267" x2="258" y2="267" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<rect x="262" y="234" width="770" height="66" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<rect x="282" y="252" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="327.0" y="272.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone A</text>
+<rect x="384" y="252" width="90" height="30" rx="15.0" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="429.0" y="272.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Phone B</text>
+<rect x="486" y="252" width="122" height="30" rx="15.0" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="547.0" y="272.0" font-size="13" fill="#1f2937" font-weight="600" text-anchor="middle">Browser mic</text>
+<text x="530" y="334" font-size="13" fill="#6b7280" font-weight="400" text-anchor="middle">A mix belongs to one call, so you can send audio to one caller and nobody else.</text>
+</svg>

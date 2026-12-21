@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 590" width="1060" height="590" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="The sequence of a WhatsApp call: Meta sends an offer, the Worker strips ice-lite, the SFU answers as a DTLS client, and audio flows both ways">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="588" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<rect x="60" y="22" width="180" height="44" rx="10" fill="#e6f7ed" stroke="#1fa855" stroke-width="1.5"/>
+<text x="150.0" y="48.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">WhatsApp / Meta</text>
+<line x1="150" y1="68" x2="150" y2="568" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 5"/>
+<rect x="430" y="22" width="180" height="44" rx="10" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="520.0" y="48.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Worker + DO</text>
+<line x1="520" y1="68" x2="520" y2="568" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 5"/>
+<rect x="810" y="22" width="180" height="44" rx="10" fill="#fff3e6" stroke="#f6821f" stroke-width="1.5"/>
+<text x="900.0" y="48.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Realtime SFU</text>
+<line x1="900" y1="68" x2="900" y2="568" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 5"/>
+<line x1="150" y1="106" x2="516" y2="106" stroke="#1fa855" stroke-width="2" marker-end="url(#ag)"/>
+<text x="335.0" y="97" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">1  call webhook + SDP offer</text>
+<text x="335.0" y="123" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">a=ice-lite  ·  a=setup:actpass</text>
+<rect x="372" y="140" width="296" height="38" rx="10" fill="#f1eafe" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="520" y="164" font-size="13" fill="#7c3aed" font-weight="700" text-anchor="middle">2  strip the a=ice-lite line</text>
+<line x1="520" y1="214" x2="896" y2="214" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<text x="710.0" y="205" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">3  new session ?thirdparty=true</text>
+<text x="710.0" y="231" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">publish offer, bidirectional "wa-mic"</text>
+<line x1="900" y1="280" x2="524" y2="280" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<text x="710.0" y="271" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">4  answer</text>
+<text x="710.0" y="297" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">no ice-lite  ·  a=setup:active</text>
+<line x1="520" y1="346" x2="154" y2="346" stroke="#1fa855" stroke-width="2" marker-end="url(#ag)"/>
+<text x="335.0" y="337" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">5  pre_accept, then accept</text>
+<text x="335.0" y="363" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">same SDP both times</text>
+<rect x="150" y="382" width="750" height="52" rx="12" fill="#e8f7ee" stroke="#16a34a" stroke-width="1.5"/>
+<text x="525" y="404" font-size="13" fill="#16a34a" font-weight="700" text-anchor="middle">6  ICE checks from the SFU, DTLS handshake (SFU is the client), then audio</text>
+<text x="525" y="423" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">media flows between WhatsApp and the SFU</text>
+<line x1="520" y1="476" x2="896" y2="476" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<text x="710.0" y="467" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">7  egress adapter on wa-mic</text>
+<text x="710.0" y="493" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">retry until the track exists</text>
+<line x1="520" y1="542" x2="896" y2="542" stroke="#7c3aed" stroke-width="2" marker-end="url(#ap)"/>
+<text x="710.0" y="533" font-size="13" fill="#1f2937" font-weight="650" text-anchor="middle">8  pull the agent into #wa-mic</text>
+<text x="710.0" y="559" font-size="11.5" fill="#6b7280" font-weight="400" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">same line, no renegotiation</text>
+</svg>

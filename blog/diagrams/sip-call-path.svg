@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 310" width="1060" height="310" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="A phone call travels from the phone network through Twilio and Asterisk to Cloudflare SIP, the SFU and your Worker">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="308" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<text x="215" y="42" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">CARRIER AND YOUR BOX</text>
+<text x="790" y="42" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">CLOUDFLARE</text>
+<rect x="548" y="54" width="480" height="196" rx="14" fill="#fff3e6" stroke="#f6821f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="28" y="100" width="130" height="100" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="93.0" y="144.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Phone</text>
+<text x="93.0" y="163.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">PSTN</text>
+<rect x="196" y="100" width="130" height="100" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="261.0" y="144.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Twilio</text>
+<text x="261.0" y="163.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">SIP trunk</text>
+<rect x="364" y="100" width="160" height="100" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="444.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Asterisk</text>
+<text x="444.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">holds the digest</text>
+<text x="444.0" y="172.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">password</text>
+<rect x="566" y="100" width="150" height="100" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="641.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Cloudflare SIP</text>
+<text x="641.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">INVITE, 401,</text>
+<text x="641.0" y="172.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">signed webhook</text>
+<rect x="744" y="100" width="120" height="100" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="804.0" y="144.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">SFU</text>
+<text x="804.0" y="163.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">caller = a track</text>
+<rect x="892" y="100" width="124" height="100" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="954.0" y="134.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Worker + DO</text>
+<text x="954.0" y="153.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">accept, mix,</text>
+<text x="954.0" y="172.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">speech in/out</text>
+<line x1="160" y1="150" x2="194" y2="150" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="328" y1="150" x2="362" y2="150" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="526" y1="150" x2="564" y2="150" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="718" y1="150" x2="742" y2="150" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="866" y1="150" x2="890" y2="150" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<text x="530" y="282" font-size="13" fill="#6b7280" font-weight="400" text-anchor="middle">Calls reach Cloudflare through a box you control, because it has to answer the digest challenge.</text>
+</svg>
