@@ -1,9 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { adapterToken, limiterFor, MAX_CALL_MS, MAX_CONCURRENT_CALLS, TIME_UP } from "./agent";
-import { decodePacket, stereo48ToMono16k } from "./packet";
+import { decodePacket, stereo48ToMono16k, stereo48ToMono48k } from "./packet";
 import { Sfu, SfuError, type Track } from "./sfu";
 import { VoiceAgent } from "./voice-agent";
 import { audioMid, keepSha256Fingerprints, WhatsAppCalls, type WhatsAppCallEvent } from "./whatsapp";
+
+const REPLY = "Try out the demo by calling. Tap the button to talk to our AI butler.";
+const REPLY_FALLBACK = "Try out the demo by calling. Tap the phone icon at the top of this chat to talk to our AI butler.";
+/** At most one reply per sender in this window, so nobody can make us spam them or ourselves. */
+const REPLY_EVERY_MS = 60_000;
+/** How long "typing..." shows before the reply arrives. */
+const TYPING_MS = 2_000;
 
 const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. How may I be of service?";
 
@@ -19,7 +26,9 @@ const CALLER_TRACK = "wa-mic";
 export class WhatsAppCall extends DurableObject<Env> {
   #sfu = new Sfu(this.env.REALTIME_SFU_APP_ID, this.env.REALTIME_SFU_BEARER_TOKEN);
   #graph = new WhatsAppCalls(this.env.WHATSAPP_TOKEN, this.env.WHATSAPP_PHONE_NUMBER_ID);
-  #voice = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p));
+  // Flux is sent the caller's native 48 kHz, as a technical showcase. Set WHATSAPP_STT_RATE=16000 to downsample instead.
+  #sttRate = (this.env as unknown as Record<string, string | undefined>).WHATSAPP_STT_RATE === "16000" ? 16_000 : 48_000;
+  #voice = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p), this.#sttRate);
   #callId = "";
   #simulated = false; // a test call from /api/whatsapp/simulate: nothing is sent to Meta
   #started = false;
@@ -53,6 +62,27 @@ export class WhatsAppCall extends DurableObject<Env> {
       await this.ctx.storage.put("callId", event.id);
       if (event.event === "connect" && event.sdp) this.ctx.waitUntil(this.#start(event.sdp, origin).then(() => {}));
       else if (event.event === "terminate") this.ctx.waitUntil(this.#teardown(`meta terminate (${event.status ?? "?"}, ${event.duration ?? 0}s)`));
+      return new Response(null, { status: 204 });
+    }
+
+    // A user's text message to the number, forwarded by the Worker (this object is named for the sender, not a call).
+    if (url.pathname === "/message") {
+      const { id, from } = (await request.json()) as { id: string; from: string };
+      if (await this.ctx.storage.get(`seen:${id}`)) return new Response(null, { status: 204 }); // Meta retries
+      await this.ctx.storage.put(`seen:${id}`, Date.now());
+      const last = (await this.ctx.storage.get<number>("lastReply")) ?? 0;
+      if (Date.now() - last < REPLY_EVERY_MS) return new Response(null, { status: 204 });
+      await this.ctx.storage.put("lastReply", Date.now());
+      this.ctx.waitUntil(
+        (async () => {
+          // "typing..." is only a nicety, so a failure here must not stop the reply. The pause lets them see it.
+          await this.#graph.markReadAndType(id).then(() => new Promise((r) => setTimeout(r, TYPING_MS))).catch((e) => console.error("typing indicator failed", e));
+          await this.#graph.sendCallButton(from, REPLY, "Call the demo").catch(async (error) => {
+            console.error("call button failed, sending text", error);
+            await this.#graph.sendText(from, REPLY_FALLBACK).catch((e) => console.error("text reply failed", e));
+          });
+        })(),
+      );
       return new Response(null, { status: 204 });
     }
 
@@ -185,6 +215,7 @@ export class WhatsAppCall extends DurableObject<Env> {
   // ---- caller -> agent ----
 
   #onEgress(ws: WebSocket) {
+    console.log("whatsapp flux input rate", this.#sttRate);
     ws.binaryType = "arraybuffer";
     this.#voice.startListening();
     let packets = 0;
@@ -195,7 +226,7 @@ export class WhatsAppCall extends DurableObject<Env> {
       if (packets === 0 || packets === 100) console.log("whatsapp egress packet", packets, packet.sequenceNumber, packet.timestamp, packet.payload.length);
       packets++;
       // Observed: for a WebRTC (Opus) track the egress adapter gives 48 kHz stereo s16le PCM, 3840 B per 20 ms.
-      this.#voice.hear(stereo48ToMono16k(packet.payload));
+      this.#voice.hear(this.#sttRate === 48_000 ? stereo48ToMono48k(packet.payload) : stereo48ToMono16k(packet.payload));
     });
     ws.addEventListener("close", () => this.#teardown("egress closed"));
   }

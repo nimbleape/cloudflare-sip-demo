@@ -6,7 +6,7 @@ import { FRAME_MONO_BYTES, FRAME_MS, FRAME_SAMPLES, RATE, TTS, VOICE } from "./v
 const LLM = "@cf/daily-co/phonellm-mini-alpha-2";
 const STT = "@cf/deepgram/flux";
 
-export const STT_RATE = 16_000; // what Flux is sent: 16 kHz mono s16le
+export const STT_RATE = 16_000; // what Flux is sent by default: 16 kHz mono s16le
 
 /**
  * The voice agent itself, independent of how the call arrived (SIP or WhatsApp):
@@ -32,7 +32,11 @@ export class VoiceAgent {
   #stopped = false;
   #history: Record<string, unknown>[] = [{ role: "system", content: SYSTEM_PROMPT }];
 
-  constructor(env: Env, waitUntil: (promise: Promise<unknown>) => void) {
+  #sttRate: number;
+
+  /** `sttRate`: the sample rate of the mono s16le audio given to `hear`, which Flux is opened at. */
+  constructor(env: Env, waitUntil: (promise: Promise<unknown>) => void, sttRate = STT_RATE) {
+    this.#sttRate = sttRate;
     this.#env = env;
     this.#waitUntil = waitUntil;
   }
@@ -82,9 +86,9 @@ export class VoiceAgent {
   // ---- caller -> agent: Flux ----
 
   /** Caller audio, 16 kHz mono s16le. Buffered until Flux is connected. */
-  hear(mono16k: Uint8Array) {
-    if (this.#flux) this.#flux.send(mono16k);
-    else if (this.#fluxBacklog.length < 200) this.#fluxBacklog.push(mono16k);
+  hear(mono: Uint8Array) {
+    if (this.#flux) this.#flux.send(mono);
+    else if (this.#fluxBacklog.length < 200) this.#fluxBacklog.push(mono);
   }
 
   startListening() {
@@ -92,7 +96,7 @@ export class VoiceAgent {
   }
 
   async #openFlux() {
-    const resp = (await (this.#env.AI as any).run(STT, { encoding: "linear16", sample_rate: String(STT_RATE) }, { websocket: true })) as {
+    const resp = (await (this.#env.AI as any).run(STT, { encoding: "linear16", sample_rate: String(this.#sttRate) }, { websocket: true })) as {
       webSocket?: WebSocket;
     };
     const ws = resp.webSocket;
@@ -228,6 +232,7 @@ export class VoiceAgent {
   stop() {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#turn++; // a reply still in flight must not keep speaking after hang-up
     if (this.#pacer) clearInterval(this.#pacer);
     this.#ttsAbort?.abort();
     for (const ws of [this.#ingest, this.#flux]) {

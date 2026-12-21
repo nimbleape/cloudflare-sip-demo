@@ -5,7 +5,7 @@ import { getOrder } from "./orders";
 import { Room } from "./room";
 import { Sfu, SfuError } from "./sfu";
 import { verifySipEvent } from "./verify";
-import { parseCallEvents, verifyMetaSignature } from "./whatsapp";
+import { parseCallEvents, parseInboundMessages, verifyMetaSignature } from "./whatsapp";
 import { WhatsAppCall } from "./whatsapp-call";
 
 export { AgentCall, Announcer, CallLimiter, Room, WhatsAppCall };
@@ -80,6 +80,17 @@ export default {
               body: JSON.stringify({ event, origin: url.origin }),
             }),
           ),
+        );
+        // Messages from users get one reply with a call button. Each sender has their own Durable Object, for dedupe and rate limiting.
+        await Promise.all(
+          parseInboundMessages(body, env.WHATSAPP_PHONE_NUMBER_ID)
+            .filter((m) => m.type !== "reaction")
+            .map((m) =>
+              env.WHATSAPP.get(env.WHATSAPP.idFromName(`msg:${m.from}`)).fetch("https://whatsapp/message", {
+                method: "POST",
+                body: JSON.stringify({ id: m.id, from: m.from }),
+              }),
+            ),
         );
         return new Response(null, { status: 200 });
       }

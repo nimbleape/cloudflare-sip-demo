@@ -92,6 +92,16 @@ export function stereo48ToMono16k(stereo: Uint8Array): Uint8Array {
   return out;
 }
 
+/** 48 kHz stereo s16le -> 48 kHz mono s16le: average the two channels, no resampling. */
+export function stereo48ToMono48k(stereo: Uint8Array): Uint8Array {
+  const view = new DataView(stereo.buffer, stereo.byteOffset, stereo.byteLength - (stereo.byteLength % 4));
+  const frames = view.byteLength / 4;
+  const out = new Uint8Array(frames * 2);
+  const outView = new DataView(out.buffer);
+  for (let i = 0; i < frames; i++) outView.setInt16(i * 2, Math.trunc((view.getInt16(i * 4, true) + view.getInt16(i * 4 + 2, true)) / 2), true);
+  return out;
+}
+
 /** 48 kHz mono s16le -> 48 kHz stereo s16le (same samples on both channels). */
 export function monoToStereo(mono: Uint8Array): Uint8Array {
   const samples = mono.byteLength >> 1;

@@ -69,6 +69,25 @@ export function keepSha256Fingerprints(sdp: string): string {
     .join("\r\n");
 }
 
+export type InboundMessage = { id: string; from: string; type: string };
+
+/** The messages a user sent to our number. Delivery receipts and messages for other numbers on the same app are ignored. */
+export function parseInboundMessages(body: unknown, phoneNumberId: string): InboundMessage[] {
+  const out: InboundMessage[] = [];
+  const entries = (body as { entry?: any[] })?.entry;
+  if (!Array.isArray(entries)) return out;
+  for (const entry of entries) {
+    for (const change of entry?.changes ?? []) {
+      if (change?.field !== "messages" || change?.value?.metadata?.phone_number_id !== phoneNumberId) continue;
+      for (const message of change?.value?.messages ?? []) {
+        if (typeof message?.id !== "string" || typeof message?.from !== "string") continue;
+        out.push({ id: message.id, from: message.from, type: String(message.type ?? "") });
+      }
+    }
+  }
+  return out;
+}
+
 export class GraphError extends Error {
   constructor(
     readonly status: number,
@@ -85,8 +104,8 @@ export class WhatsAppCalls {
     private phoneNumberId: string,
   ) {}
 
-  async #action(body: Record<string, unknown>) {
-    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(this.phoneNumberId)}/calls`, {
+  async #action(body: Record<string, unknown>, path = "calls") {
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(this.phoneNumberId)}/${path}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
@@ -119,5 +138,28 @@ export class WhatsAppCalls {
 
   terminate(callId: string) {
     return this.#action({ call_id: callId, action: "terminate" });
+  }
+
+  /** Mark the user's message as read and show "typing..." until we reply (or about 25 seconds pass). */
+  markReadAndType(messageId: string) {
+    return this.#action({ status: "read", message_id: messageId, typing_indicator: { type: "text" } }, "messages");
+  }
+
+  /** Reply to a user's message with a "Call on WhatsApp" button. Works inside the 24 hour window their message opened. */
+  sendCallButton(to: string, text: string, label: string) {
+    return this.#action(
+      {
+        recipient_type: "individual",
+        to,
+        type: "interactive",
+        interactive: { type: "voice_call", body: { text }, action: { name: "voice_call", parameters: { display_text: label, ttl_minutes: 60 } } },
+      },
+      "messages",
+    );
+  }
+
+  /** Fallback for WhatsApp versions that can't show the call button. */
+  sendText(to: string, text: string) {
+    return this.#action({ recipient_type: "individual", to, type: "text", text: { body: text } }, "messages");
   }
 }

@@ -718,3 +718,15 @@ Two more things were needed, both found by live calls:
 2. The caller's track (`wa-mic`) only exists once media connects, so the egress adapter creation must retry for a few seconds (`not_found_track_error`), not 1.5 s.
 
 Also: the Graph token expired mid-test (OAuth 190 on pre_accept) and the call silently rang out; use a system-user token for anything long-lived.
+
+## Flux at 48 kHz on WhatsApp calls (2026-12-21)
+
+WhatsApp calls now open Flux at `sample_rate: "48000"` (the egress adapter's native rate, channels averaged, no downsample); SIP stays at 16 kHz because G.711 is 8 kHz at the source. Workers AI accepts it and transcribed a test sentence correctly ("tell me how mince pies are made"). Kept as a technical showcase. Not compared against 16 kHz yet, so we don't know whether it improves accuracy; Deepgram recommends 16 kHz. Set the `WHATSAPP_STT_RATE=16000` secret to go back, no deploy needed.
+
+The agent's own voice is requested from Aura 2 at 48 kHz and goes out through the ingest adapter at 48 kHz stereo; WhatsApp gets it as Opus, SIP callers get it as 8 kHz G.711.
+
+## WhatsApp message handler (2026-12-21)
+
+A user who messages the number gets: read ticks + "typing..." (Graph `status: read` with `typing_indicator`), a 2 s pause, then an interactive `voice_call` message ("Call the demo" button). Falls back to a plain text reply if Meta rejects the button. Needs the app subscribed to the `messages` webhook field and a token with `whatsapp_business_messaging`. Handled in `WhatsAppCall` (`/message`), one Durable Object per sender (`msg:<from>`), which dedupes Meta's retries and allows one reply per sender per minute. Messages for other phone-number IDs, delivery receipts and reactions are ignored. Confirmed working with a real message.
+
+Token in use: a personal user token, valid, `expires_at: 0` but data access expires 2027-03-21. A System User token would be better for a long-lived public number.
