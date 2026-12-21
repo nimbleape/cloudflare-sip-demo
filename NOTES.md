@@ -612,3 +612,109 @@ _(append further findings as we go)_
 
 - [from the other Claude session, which looked at the box read-only] Both demo numbers are routed to Cloudflare with `destination=agent`, via `[DID-Extensions]` (`+441304796732` and `+19174569642` -> `Goto(Cloudflare-Agent,s,1)`). The box's layout is **not my template**: context `Cloudflare-Agent`, endpoint `cloudflare-endpoint`, URI `sips:<user>@sip.rtc.live.cloudflare.com:5061;destination=agent` set in the `Dial()` string (Asterisk drops params from an AOR contact), 60 s dial timeout, no call-length limit on the box, shared `transport-tls` with `verify_server=no` (Cloudflare's certificate is **not verified**). Twilio calls match on the `X-Twilio-AccountSid` header, not on a context named `from-twilio`. The UK number also has a WhatsApp route to an echo test.
 - That session believed **no call had completed to Cloudflare yet**, going on one failed attempt at 14:47 UTC. That is out of date: our own Worker logs show real calls reaching Cloudflare and the agent answering from about 14:53 UTC onwards, and Dan heard the greeting and the replies.
+
+### First real test of the Christmas tools, call cap and limiter path (Dan, 2026-12-20, ~17:23 UTC)
+
+- [OBS, from the Worker logs and the SIP call record] A real call: greeting played, Flux heard "Can you tell me about the weather in the north" / "North Pole" / "How do you make mince pies?", the agent called **`get_weather {"place":"North Pole"}`** (returned -14 C, 15 km/h, snow) and **`get_christmas_recipe {"dish":"mince pies"}`**, and spoke the results in character ("about minus fourteen degrees, with a light snow drift and a gentle fifteen-kilometre breeze"). Barge-in fired twice. Flux misheard "North Pole" once as "The North Powell".
+- [OBS] **The one-minute cap works end to end:** the alarm fired exactly 60 s after the call started (17:23:08 to 17:24:08), the agent spoke the goodbye, and Cloudflare's own record of the call says `terminatedReason: "time_limit"`, i.e. our `terminate` call ended it. An earlier four-second call ended `caller_bye`.
+- [OBS] One transient `POST /mix` 400 `invalid_params` right at the start (the known fresh-track race); the retry worked and the greeting played.
+- [GAP] Which number was dialled is not visible from Cloudflare: the call record's `sipTo` is the Cloudflare address Asterisk built, not the DID. So the **US number has not been confirmed to work**; the UK/US distinction needs Dan to say which he rang. The busy tone for the 6th caller is also still untested with a real caller.
+
+### PUBLISHED (2026-12-20, 17:26 UTC)
+
+- The post is live: https://nimblea.pe/blog/cloudflare-sip-dial-in-voice-agent (HTTP 200; title, both numbers, the "Ring it" section, the repo link, the closing line and the hero all present; listed on the blog index). Published from CMS version 29 via the EmDash MCP, `publishedAt` 2026-12-20T17:26:24Z. Published after Dan confirmed a caller reached the demo on the US number; the UK number and the one-minute cap had been confirmed on his own call.
+- **Follow-ups owed:** (1) switch the two numbers off "after a few days" as the post promises (Asterisk dialplan or the Twilio side); (2) a follow-up post on **WhatsApp Business Calling over WebRTC into the SFU**, promised in section 4; (3) the inline-code styling fix in `company-blogs-template` (`src/styles/globals.css`) is **not deployed**, so inline code on the live page is still plain `<code>` without the pill style; (4) the post has no category or tags and blank SEO fields.
+
+- Blog (Dan, 2026-12-20, after publication): added a closing paragraph after the "friends at Cloudflare" one: "We only see good things coming from this. Horizontally scaling compute, your AI models, and speech-to-text and text-to-speech all running close to one another, with the phone network now arriving in the same place, holds a lot of promise for voice agents. There's no media server or inference box to look after, and keeping the pieces close together should help with latency too. We're excited to see where it goes." The latency sentence is hedged ("should help"): we only measured Aura's time to first audio (175 to 235 ms), not end-to-end. Editing a published post stages a draft, so it needed `content_publish` again; republished and checked on the live page.
+
+### WhatsApp Business Calling via the Graph API into the SFU: feasibility check (2026-12-20)
+
+- [DOC, Meta Cloud API Calling docs, fetched] In Graph API + webhooks mode the media is WebRTC (ICE + DTLS + SRTP), Opus by default with PCMA/PCMU as additional codecs. Flow for a user-initiated call: a `connect` webhook carries WhatsApp's **SDP offer** (`ice-options:trickle`); the business may `pre_accept` (recommended, lets the media connection establish first) and then `accept`, both `POST /{phone-number-id}/calls` with `session: {sdp_type: "answer", sdp}`. **The SDP answer in `accept` must match the one given to `pre_accept`.** Needs the `calls` webhook field subscribed, an eligible number (2,000-unique-recipient daily messaging limit, or sandbox accounts and public test numbers). I saw no renegotiation action in the reference (only connect, pre_accept, accept, reject, terminate).
+- [DOC, Cloudflare SFU] "A Realtime SFU session has one WebRTC PeerConnection and one offer/answer state machine." Pulling a track into a session makes the **SFU send its own offer** (`requiresImmediateRenegotiation: true`) which the peer must answer via `PUT /sessions/{id}/renegotiate`. Our room's browser client avoids this by using a separate session per subscribed track.
+- [OBS, probe against our real SFU app, no WhatsApp involved] Hand-built offer shaped like WhatsApp's (one `m=audio`, Opus 111, `sendrecv`, `setup:actpass`) posted to `tracks/new` with a local track: **the SFU answers with `a=recvonly`, `a=setup:passive`**. So a single WhatsApp m-line yields caller-to-SFU audio only. Pulling a remote track into that session returned `425 "Session is not ready yet... PeerConnection is connected"` because the fake peer never connects, so **the downstream half (SFU to WhatsApp) was NOT observed**; per the docs it would need an SFU-initiated offer, i.e. a renegotiation Meta's API doesn't appear to offer.
+- [INF] Conclusion: pointing WhatsApp's offer straight at the SFU gives one-way audio. Two-way almost certainly needs a small WebRTC endpoint in between that answers Meta's offer with a real WebRTC stack and acts as an ordinary two-session client of the SFU (publish one session, subscribe another). Workers can't run a WebRTC stack, so it would be a container (Cloudflare Containers, as in Cloudflare's cloud-gaming example) or any host (Pion in Go fits Nimble Ape). Upside: WhatsApp audio is Opus, so a voice agent would get **wideband** input, avoiding the 8 kHz limit of the SIP path.
+
+### Update: WhatsApp direct to the SFU works at the SDP level, no bridge (2026-12-20)
+
+The earlier worry (one offer/answer, SFU can't send audio back without renegotiating) is answered by the SFU's bidirectional transceiver support. Tested with a throwaway `werift` peer standing in for WhatsApp (one `sendrecv` Opus m-line, one offer, one answer, nothing else):
+
+1. `POST /sessions/{a}/tracks/new` with the offer and `tracks:[{location:"local", mid:"0", trackName:"wa-mic", bidirectionalMediaStream:true}]` returns `requiresImmediateRenegotiation:false` and an answer with `a=sendrecv` (without the flag, a single sendrecv line got `recvonly`).
+2. Pull a remote track into that same transceiver: `tracks:[{location:"remote", sessionId, trackName, mid:"#wa-mic", kind:"audio"}]`. Response: `requiresImmediateRenegotiation:false`, no SDP offer from the SFU.
+3. Result: 139 RTP packets from another session's track arrived on the single connection within 3 s.
+
+So: WhatsApp `connect` webhook SDP offer → SFU `tracks/new` (bidirectional) → SFU answer → `pre_accept`/`accept` to Meta → pull the agent's TTS track via `#<trackName>`. The agent's speech can be an ingest-adapter track in another session, exactly as the SIP agent does today.
+
+Still unproven: Meta's actual SDP (ICE/DTLS roles, trickle, extra attributes), and whether a pull replacing/changing the pulled track later needs anything.
+
+### WhatsApp step 0: what the SFU gives a WebRTC (Opus) track (2026-12-21)
+
+Tested with a throwaway `werift` peer (real Opus from `opusscript`) and a local WebSocket server behind a `cloudflared` quick tunnel. No Worker changes.
+
+- **[OBS] Egress adapter on a WebRTC Opus track delivers 48 kHz stereo s16 PCM**, 3840 bytes per 20 ms packet (same protobuf `Packet` framing as SIP). For the SIP call it was native G.711 (160 B); for a WebRTC track the SFU decodes the Opus for us. The first packets were silence. So the Worker needs a 48k stereo to 16k mono step for Flux and no Opus decoder.
+- **[OBS] Ingest-adapter track pulled into a `bidirectionalMediaStream` transceiver (`mid: "#<trackName>"`) arrives as Opus**, payload type 96 (`OPUS/48000/2`, negotiated in the SFU answer alongside `PCMU/8000`), 485-byte packets, ~50 per second. It decoded to the expected level. Frequency check was inconclusive because the test tone restarted its phase each frame.
+- **[OBS] First attempt at creating both adapters returned `503 internal_error "Backend error"` and the SFU never connected;** the same calls succeeded on a retry a minute later against the same tunnel. Treat adapter creation as retryable.
+- Pull succeeded on the first attempt once the peer was connected (no 425 seen when the pull came after `connected`).
+
+### CORRECTION: WhatsApp direct into the SFU is blocked at the ICE/DTLS layer (2026-12-21)
+
+The earlier "WhatsApp direct to the SFU works at the SDP level" entry only proved the SDP exchange and RTP forwarding with a normal, full-ICE test peer (werift). Meta's real behaviour is different, and the SFU cannot adapt:
+
+- **[OBS] The SFU always answers `a=ice-lite` and `a=setup:passive`.** Tested four offers: `actpass`; `passive`; `actpass` + `a=ice-lite`; `passive` + `a=ice-lite`. Every answer was `a=ice-lite` + `a=setup:passive`, even when the offer itself was `passive` (two DTLS servers) or `ice-lite` (two lite agents). It never takes the DTLS client role and never acts as a full ICE agent.
+- **[DOC] Meta's user-initiated offer is `a=ice-lite` + candidates + `a=setup:actpass`** (Meta calling reference, sample SDP structures). Meta's sample answer is the reverse: `a=setup:active`, no `ice-lite`, no candidates, port 9. The business side is expected to be the full ICE agent (it sends the connectivity checks) and the DTLS client.
+- **[DOC, third party] An older nimbleape Go service (`Channels.Live.WhatsApp`, pion) hit exactly this:** "WhatsApp's media servers expect the answerer to take the DTLS client (active) role ... Force active or the handshake never completes (fatal DecryptError after our ServerKeyExchange)", and "ICE candidates are gathered synchronously before the SDP is sent ... the answer must already contain every local candidate" (no trickle after accept).
+- **[INFERENCE, not tested live] Two ice-lite agents never send connectivity checks, so ICE cannot complete, and the DTLS roles conflict as well.** Not proven with a real Meta call (a local test peer behind NAT cannot receive the SFU's checks), but both facts come from Meta's and Cloudflare's own SDP, so a real call is very unlikely to connect.
+- So WhatsApp user-initiated calls need a real, full-ICE WebRTC endpoint (DTLS client, sending its own STUN checks) between Meta and anything else. The SFU cannot be that endpoint today.
+- Ways in that remain: a WebRTC endpoint we run (for example Pipecat's own WhatsApp transport, which uses aiortc), or a future SFU change (ask Cloudflare: can the SFU act as a full ICE agent / DTLS client against an ice-lite peer?).
+- Meta's number setup: a number left in **SIP mode** disables the calling Graph endpoints; `set-number-to-sip.sh --disable-sip` (from `nimbleape/whatsapp-business-sip-setup`) turns it off. Meta Graph per-number webhook override: `POST /{phone-number-id}` with `webhook_configuration.override_callback_uri` + `verify_token`.
+
+### First real WhatsApp call into the SFU: signalling fine, no media (2026-12-21, ~10:43 UTC)
+
+Live Worker (`cloudflare-sip-demo`), Meta app "(Unofficial) RNLI Launches", number +44 1304 796732, call placed from a WhatsApp client.
+
+- **[OBS] Meta's webhook, signature check and verify handshake all worked** (GET verify answered 200, signed POST accepted once the real app secret was set).
+- **[OBS] Meta accepted the SFU's SDP answer.** `pre_accept` and `accept` returned no Graph error; the WhatsApp client showed the call as answered.
+- **[OBS] Real Meta offer:** `a=ice-lite`, `a=setup:actpass`, `m=audio 3480 UDP/TLS/RTP/SAVPF 111 126`, `a=mid:audio`, 2 candidates, Opus 111. **SFU answer:** `a=ice-lite`, `a=setup:passive`, `m=audio 9 ... 111`, 2 candidates. Both lite, SFU is DTLS server.
+- **[OBS] No media ever arrived.** Creating the caller-audio egress adapter returned `503 empty_track_error: "No track data from remote peer. Make sure the publisher peer is connected and sending packets for this track"` at +10 s and again at +19 s. Meta then sent a `terminate` webhook, `status: FAILED`, `duration: 20`, at 10:43:50.
+- **[OBS] The pull of the agent track into the caller's bidirectional transceiver (`#wa-mic`) was accepted** (attempt 3; attempts 1-2 raced the ingest adapter's creation and failed with "Missing trackName"), and the agent's greeting was generated, but with no ICE/DTLS there was nothing to send it over.
+- **Conclusion:** confirmed live. Both ends ICE-lite and the SFU is always the DTLS server, so the connection never establishes. A full-ICE WebRTC endpoint is required on our side (see the CORRECTION entry above).
+- Side notes: the agent keeps generating speech for ~10 s after a caller hangs up (reply loop is not stopped by teardown; pre-existing); the Graph token in use was a personal user token expiring 12:00 UTC without the management scope, so calling settings could not be read or written, and were not changed.
+
+### Sent to Cloudflare (Renan), 2026-12-21
+
+Short message: WhatsApp Business Calling can't connect to the SFU because Meta's offer is `a=ice-lite` + `a=setup:actpass` and expects the answerer to be the full ICE agent and DTLS client, while the SFU always answers `a=ice-lite` + `a=setup:passive` (offers with actpass / passive / ice-lite / both all got the same answer). Live test: Meta accepted the SFU's answer, but no packets arrived (`empty_track_error`) and Meta ended the call as FAILED after 20 s. Asked: can the SFU act as a full ICE agent and DTLS client against an ice-lite peer, and is that planned? **No reply yet.**
+
+### Next: Pipecat in a Cloudflare Container (keyless, to Workers AI)
+
+Goal: the agent brain runs as Pipecat in a Container behind a Durable Object, talking to Workers AI (Flux STT, LLM, Aura TTS) with no API keys, and audio in/out over WebSockets. Spike first, in a separate Worker, so the live demo is untouched. Open questions to prove: (1) DO <-> container WebSocket for audio; (2) container -> Workers AI over HTTP via an outbound intercept `WorkerEntrypoint` with the AI binding; (3) container -> Flux over a WebSocket via the same intercept (undocumented); (4) cold start; (5) outbound UDP from a container (matters for terminating WhatsApp WebRTC in the container).
+
+### Pipecat-in-a-container spike, local results (2026-12-21)
+
+Separate project: `~/git/nimbleape/pipecat-container-spike` (Worker + Durable Object that starts a Python/aiohttp container; `AiGateway` WorkerEntrypoint holding the Workers AI binding; container calls it as `http://ai.internal/...` via `interceptOutboundHttp`, `enableInternet: false`). Run with `cf dev` on this machine (Docker Desktop, arm64: local image is arm64; **Cloudflare needs linux/amd64**, so flip the Dockerfile `FROM --platform` before deploying). AI binding is remote in `cf dev`. **All local; not yet proven on Cloudflare** (local intercepts use a TPROXY sidecar inside Docker's VM).
+
+- **[OBS] Keyless works.** The container has no keys (only Python's own `GPG_KEY` in env) and still reached Workers AI through the intercept.
+- **[OBS] LLM via intercept:** `POST http://ai.internal/llm` streams SSE; first token 0.59 s.
+- **[OBS] TTS via intercept:** raw 24 kHz s16le PCM, 3.3 s of audio, first byte 0.2 s, streamed (not buffered).
+- **[OBS] Flux WebSocket via intercept works** (undocumented in Cloudflare's docs). `ws://ai.internal/flux` opens in ~0.36 s; Aura's "What is the weather in Paris right now?" resampled to 16 kHz came back as exactly that transcript (first partial at 1.2 s, EndOfTurn at 3.3 s). The Worker handler returns a `WebSocketPair` and relays to `env.AI.run(flux, ..., {websocket:true})`.
+- **[OBS] Whole keyless chain (TTS -> Flux -> LLM)** ran inside the container with no keys; LLM first token 0.35 s.
+- **[OBS] DO <-> container WebSocket** (via `getTcpPort(8080).fetch` with the upgrade): 1920-byte frames at 50/s, echo round trip p50 1 ms, p95 2 ms (local).
+- **[OBS] Container ready ~1.1 s after first request** (tiny image, local).
+- **[OBS, local only] Outbound UDP works from a container started with `enableInternet: true`:** a STUN binding request to stun.cloudflare.com got a reply (11 ms). On Cloudflare this still has to be tested (and UDP is undocumented there).
+- Not yet tested: deployed on Cloudflare; real Pipecat image (onnxruntime etc.) cold start and size; `instance` sizes; Pipecat serializer and custom services.
+
+### Deploying the container spike: blocked by "The image registry does not exist" (2026-12-21)
+
+- Build is fine: the amd64 image builds on this Apple Silicon Mac **without emulation** by fetching the amd64 wheels on a native arm64 stage (`pip install --platform manylinux2014_x86_64 --only-binary=:all: --target /deps`) and `COPY`ing them into a `FROM --platform=linux/amd64` final stage that runs nothing at build time. (Docker Desktop here cannot execute amd64 images, so a plain `RUN pip install` in an amd64 stage fails with `exec format error`.)
+- **[OBS] `cf deploy`, `cf containers push`, `cf containers images list` and `wrangler containers images list` all fail with `The image registry does not exist`.** The failing call is `GET /accounts/{account}/containers/registries/registry.cloudflare.com/credentials` -> `404`.
+- The account does have Containers: one existing app (`video-processor-container`, regional policy, 5 instances, created 2025-06-05) and one configured registry, `registry.cloudchamber.cfdata.org` (created 2025-04-24). So the account appears to have the old managed registry but not the current `registry.cloudflare.com` one that the `durable_object` scheduling policy and the current CLI use. Looks like a provisioning/migration gap on Cloudflare's side. Account id ends `...e6265`.
+- Not tried: an external registry (`cf containers registries create`; docs say external registries are supported with the default policy, unclear for `durable_object`), or the old `default` policy.
+- Nothing was created or changed in the account by these attempts.
+
+## WhatsApp direct to the SFU: it works (2026-12-21)
+
+Renan's pointer (cloudflare/realtime-examples `openai-webrtc-relay`): create the session with `POST /sessions/new?thirdparty=true`. That makes the SFU a full ICE agent (no `a=ice-lite` in its answer).
+
+Two more things were needed, both found by live calls:
+1. Meta's offer carries `a=ice-lite` + `a=setup:actpass`. With that line present the SFU still answered `setup:passive` (DTLS server) and the media never connected (`session_error: Session appears to be disconnected`, caller track never appeared). Stripping `a=ice-lite` from the offer before giving it to the SFU makes it answer `setup:active`, which is what Meta expects. Two-way audio then worked.
+2. The caller's track (`wa-mic`) only exists once media connects, so the egress adapter creation must retry for a few seconds (`not_found_track_error`), not 1.5 s.
+
+Also: the Graph token expired mid-test (OAuth 190 on pre_accept) and the call silently rang out; use a system-user token for anything long-lived.

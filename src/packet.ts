@@ -78,6 +78,20 @@ export function stereoToMono(stereo: Uint8Array): Uint8Array {
   return out;
 }
 
+/** 48 kHz stereo s16le -> 16 kHz mono s16le: average the two channels, then each group of three samples (a crude low-pass before decimating). */
+export function stereo48ToMono16k(stereo: Uint8Array): Uint8Array {
+  const view = new DataView(stereo.buffer, stereo.byteOffset, stereo.byteLength - (stereo.byteLength % 12));
+  const frames = view.byteLength / 4;
+  const out = new Uint8Array((frames / 3) * 2);
+  const outView = new DataView(out.buffer);
+  for (let i = 0; i < frames / 3; i++) {
+    let sum = 0;
+    for (let k = 0; k < 3; k++) sum += view.getInt16((i * 3 + k) * 4, true) + view.getInt16((i * 3 + k) * 4 + 2, true);
+    outView.setInt16(i * 2, Math.trunc(sum / 6), true);
+  }
+  return out;
+}
+
 /** 48 kHz mono s16le -> 48 kHz stereo s16le (same samples on both channels). */
 export function monoToStereo(mono: Uint8Array): Uint8Array {
   const samples = mono.byteLength >> 1;

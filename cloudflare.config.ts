@@ -10,6 +10,7 @@ export default defineConfig({
 		name: "cloudflare-sip-demo",
 		compatibilityDate: "2026-12-01",
 		entrypoint: "src/worker.ts",
+		observability: { enabled: true },
 		env: {
 			ROOM: bindings.durableObject({
 				worker: "cloudflare-sip-demo",
@@ -27,6 +28,10 @@ export default defineConfig({
 				worker: "cloudflare-sip-demo",
 				exportName: "CallLimiter",
 			}),
+			WHATSAPP: bindings.durableObject({
+				worker: "cloudflare-sip-demo",
+				exportName: "WhatsAppCall",
+			}),
 			AI: bindings.ai({}),
 			// Secrets the Worker reads. Values come from .dev.vars locally and `wrangler secret bulk` / `--secrets-file` when deployed.
 			REALTIME_SFU_APP_ID: bindings.secret(),
@@ -34,6 +39,11 @@ export default defineConfig({
 			SIP_SIGNING_SECRET: bindings.secret(),
 			SIP_CONFIG_ID: bindings.secret(),
 			ROOM_PASSCODE: bindings.secret(),
+			// WhatsApp Business Calling (Meta). See NOTES.md for where each comes from.
+			WHATSAPP_TOKEN: bindings.secret(),
+			WHATSAPP_PHONE_NUMBER_ID: bindings.secret(),
+			WHATSAPP_APP_SECRET: bindings.secret(),
+			WHATSAPP_VERIFY_TOKEN: bindings.secret(),
 		},
 		exports: {
 			Room: exports.durableObject({
@@ -46,6 +56,9 @@ export default defineConfig({
 				storage: "sqlite",
 			}),
 			CallLimiter: exports.durableObject({
+				storage: "sqlite",
+			}),
+			WhatsAppCall: exports.durableObject({
 				storage: "sqlite",
 			}),
 		},

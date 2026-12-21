@@ -1,5 +1,5 @@
 # Copy to .dev.vars and fill in. .dev.vars is git-ignored; never commit real values.
-# The first five are also uploaded as Worker secrets (see README / NOTES.md): wrangler secret bulk
+# The first five, and the WhatsApp four, are also uploaded as Worker secrets (see README / NOTES.md): wrangler secret bulk
 
 # SFU app ID and its secret. `cf realtime sfu apps create --name sip-demo` prints both; the secret is shown only once.
 REALTIME_SFU_APP_ID=
@@ -13,6 +13,16 @@ SIP_CONFIG_ID=
 
 # Passcode for the browser conference room. The room has no UI at the moment, so this is unused.
 ROOM_PASSCODE=
+
+# WhatsApp Business Calling (Meta). All four are Worker secrets.
+# WHATSAPP_TOKEN: a Graph API access token (a system-user token) that can call the phone number.
+# WHATSAPP_PHONE_NUMBER_ID: the ID of the WhatsApp business phone number (not the number itself).
+# WHATSAPP_APP_SECRET: the Meta app's secret; signs every webhook POST (X-Hub-Signature-256).
+# WHATSAPP_VERIFY_TOKEN: any string you make up; Meta echoes it back when you register the webhook.
+WHATSAPP_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN=
 
 # The next three come from the same SIP config response and are NOT used by the Worker.
 # asterisk/render.sh reads them to fill in the Asterisk templates. The password is shown only once.

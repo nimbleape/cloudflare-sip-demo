@@ -54,8 +54,9 @@ export class Sfu {
 
   // ---- media plane ----
 
-  async newSession(): Promise<string> {
-    return (await this.#req("POST", "/sessions/new")).sessionId;
+  /** `thirdparty` makes the SFU a full ICE agent that can take the DTLS client role, as an external WebRTC peer (e.g. WhatsApp) needs. */
+  async newSession(thirdparty = false): Promise<string> {
+    return (await this.#req("POST", thirdparty ? "/sessions/new?thirdparty=true" : "/sessions/new")).sessionId;
   }
 
   /** Publish a browser track. The offer comes from the browser; returns the SFU answer. */
@@ -66,6 +67,33 @@ export class Sfu {
     });
     this.#trackOk(data);
     return data.sessionDescription.sdp as string;
+  }
+
+  /**
+   * Publish a peer whose offer has ONE sendrecv audio line (WhatsApp's), as a bidirectional transceiver:
+   * the same line can later be pulled into without the SFU sending an offer. Returns the SFU's answer.
+   */
+  async publishBidirectional(sessionId: string, offerSdp: string, mid: string, trackName: string) {
+    const data = await this.#req("POST", `/sessions/${sessionId}/tracks/new`, {
+      sessionDescription: { type: "offer", sdp: offerSdp },
+      tracks: [{ location: "local", mid, trackName, bidirectionalMediaStream: true }],
+    });
+    this.#trackOk(data);
+    if (data.requiresImmediateRenegotiation) throw new SfuError(200, "unexpected_renegotiation");
+    return data.sessionDescription.sdp as string;
+  }
+
+  /**
+   * Pull a remote track into a transceiver that is already negotiated (published with `publishBidirectional`
+   * as `localTrackName`). The SFU sends no offer and nothing has to be renegotiated.
+   * Fails with status 425 until the peer's PeerConnection is connected.
+   */
+  async pullInto(sessionId: string, localTrackName: string, remote: Track) {
+    const data = await this.#req("POST", `/sessions/${sessionId}/tracks/new`, {
+      tracks: [{ location: "remote", ...remote, mid: `#${localTrackName}`, kind: "audio" }],
+    });
+    this.#trackOk(data);
+    if (data.requiresImmediateRenegotiation) throw new SfuError(200, "unexpected_renegotiation");
   }
 
   /** Subscribe a fresh session to a remote track. Returns an offer the browser must answer. */
