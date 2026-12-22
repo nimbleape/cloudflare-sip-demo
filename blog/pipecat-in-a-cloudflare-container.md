@@ -6,7 +6,7 @@ date: 2026-12-22
 ---
 
 *Day 3 of building voice agents on Cloudflare. On day 1 we [put one on the phone](/blog/cloudflare-sip-dial-in-voice-agent),
-on day 2 we [added WhatsApp](/blog/whatsapp-calling-into-cloudflare-sfu), and today we move it to Pipecat.*
+on day 2 we [added WhatsApp](/blog/whatsapp-calling-into-cloudflare-sfu), and today we move it to [Pipecat](https://www.pipecat.ai).*
 
 At the end of the [WhatsApp post](/blog/whatsapp-calling-into-cloudflare-sfu) we said we wanted to try Pipecat in a
 Cloudflare Container. The aim was for Pipecat to carry on using the same Workers AI models as our phone agent (Flux to
@@ -21,7 +21,7 @@ In our first two posts we built the voice agent by hand: our own loop in a Durab
 words to the LLM and the reply to Aura. It works, but every nicety after that is more code for us to write and look
 after.
 
-Pipecat is amazing, and that's why we wanted it here. It does the hard work of making a fantastic voice agent for us:
+[Pipecat](https://github.com/pipecat-ai/pipecat) is amazing, and that's why we wanted it here. It does the hard work of making a fantastic voice agent for us:
 
 - **Turn-taking and interruptions.** Talk over the agent and it stops and listens.
 - **Fillers.** It can say something while a tool is still running, instead of leaving dead air.

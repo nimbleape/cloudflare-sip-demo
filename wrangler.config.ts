@@ -9,5 +9,12 @@ export default defineWranglerConfig({
 			],
 			fallthrough: true,
 		},
+		{
+			type: "Data",
+			globs: [
+				"**/*.jpg",
+			],
+			fallthrough: true,
+		},
 	],
 });

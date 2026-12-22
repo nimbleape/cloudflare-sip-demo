@@ -1,8 +1,11 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { GREETING as PHONE_GREETING, TIME_UP } from "./agent";
+import { type AgentCall, GREETING as PHONE_GREETING, TIME_UP } from "./agent";
+import { END_RESULT, END_TOOL_NAME } from "./end-call";
 import SYSTEM_PROMPT from "./system-prompt.md";
 import { runTool, TOOLS } from "./tools";
 import { VOICE } from "./voice";
+import type { WhatsAppCall } from "./whatsapp-call";
+import { SEND_TOOL, SEND_TOOL_NAME, WHATSAPP_PROMPT, withOffer } from "./whatsapp-tools";
 import { GREETING as WHATSAPP_GREETING } from "./whatsapp-call";
 
 /**
@@ -105,13 +108,14 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
     const url = new URL(request.url);
     const ai = this.env.AI as any;
     const upgrade = request.headers.get("Upgrade") === "websocket";
+    const whatsapp = this.ctx.props.channel === "whatsapp";
 
     if (url.pathname === "/session") {
       return Response.json({
-        system_prompt: SYSTEM_PROMPT,
-        greeting: this.ctx.props.channel === "whatsapp" ? WHATSAPP_GREETING : PHONE_GREETING,
+        system_prompt: whatsapp ? SYSTEM_PROMPT + WHATSAPP_PROMPT : SYSTEM_PROMPT,
+        greeting: whatsapp ? WHATSAPP_GREETING : PHONE_GREETING,
         recording_notice: RECORDING_NOTICE,
-        tools: TOOLS,
+        tools: whatsapp ? [...TOOLS, SEND_TOOL] : TOOLS,
         voice: VOICE,
         llm_model: LLM,
         max_call_seconds: 60,
@@ -135,7 +139,24 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
     if (url.pathname.startsWith("/tool/") && request.method === "POST") {
       const name = url.pathname.slice("/tool/".length);
       const args = await request.text();
-      const result = await runTool(name, args);
+      let result: unknown;
+      if (name === END_TOOL_NAME) {
+        const ns = whatsapp ? this.env.WHATSAPP : this.env.AGENT;
+        const call = ns.get(ns.idFromName(this.ctx.props.callId)) as unknown as DurableObjectStub<AgentCall | WhatsAppCall>;
+        await call.endAfterGoodbye();
+        result = END_RESULT;
+      } else if (whatsapp && name === SEND_TOOL_NAME) {
+        // The call's own object holds the caller's number; the container never sees it.
+        const call = this.env.WHATSAPP.get(this.env.WHATSAPP.idFromName(this.ctx.props.callId)) as unknown as DurableObjectStub<WhatsAppCall>;
+        result = await call.sendToCaller(args);
+      } else {
+        result = await runTool(name, args);
+        if (whatsapp) {
+          const call = this.env.WHATSAPP.get(this.env.WHATSAPP.idFromName(this.ctx.props.callId)) as unknown as DurableObjectStub<WhatsAppCall>;
+          await call.remember(name, args, result);
+          result = withOffer(name, result);
+        }
+      }
       console.log("tool", name, args, JSON.stringify(result));
       return Response.json(result);
     }

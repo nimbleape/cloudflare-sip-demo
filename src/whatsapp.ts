@@ -158,6 +158,25 @@ export class WhatsAppCalls {
     );
   }
 
+  /** A message with an optional picture, a footer and a link button. Inside the 24 hour window only. */
+  sendCard(to: string, card: { image?: string; body: string; footer: string; button: { label: string; url: string } }) {
+    return this.#action(
+      {
+        recipient_type: "individual",
+        to,
+        type: "interactive",
+        interactive: {
+          type: "cta_url",
+          ...(card.image ? { header: { type: "image", image: { link: card.image } } } : {}),
+          body: { text: card.body },
+          footer: { text: card.footer },
+          action: { name: "cta_url", parameters: { display_text: card.button.label, url: card.button.url } },
+        },
+      },
+      "messages",
+    );
+  }
+
   /** Fallback for WhatsApp versions that can't show the call button. */
   sendText(to: string, text: string) {
     return this.#action({ recipient_type: "individual", to, type: "text", text: { body: text } }, "messages");

@@ -33,7 +33,18 @@ export async function adapterToken(secret: string, callId: string): Promise<stri
  */
 export class AgentCall extends DurableObject<Env> {
   #sfu = new Sfu(this.env.REALTIME_SFU_APP_ID, this.env.REALTIME_SFU_BEARER_TOKEN);
-  #voice: CallAgent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p)); // replaced by Pipecat when it starts
+  #voice: CallAgent = this.#builtInAgent(); // replaced by Pipecat when it starts
+
+  #builtInAgent(): VoiceAgent {
+    const agent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p));
+    agent.onEndCall = () => void this.endAfterGoodbye();
+    return agent;
+  }
+
+  /** The `end_call` tool, for either agent. */
+  async endAfterGoodbye(): Promise<void> {
+    this.ctx.waitUntil(this.#voice.whenQuiet().then(() => this.#hangUp("agent said goodbye")));
+  }
   #callId = "";
   #law: G711Law | null = null;
   #lastSample = 0;

@@ -3,9 +3,12 @@ import { backstopMs, startAgent, type CallAgent } from "./pipecat-agent";
 import { DurableObject } from "cloudflare:workers";
 import { adapterToken, limiterFor, MAX_CALL_MS, MAX_CONCURRENT_CALLS, TIME_UP } from "./agent";
 import { decodePacket, stereo48ToMono16k, stereo48ToMono48k } from "./packet";
+import { cardFor, keep, type Kind, KIND_OF_TOOL, type Lookup } from "./cards";
 import { Sfu, SfuError, type Track } from "./sfu";
+import { runTool, TOOLS } from "./tools";
 import { VoiceAgent } from "./voice-agent";
 import { audioMid, keepSha256Fingerprints, WhatsAppCalls, type WhatsAppCallEvent } from "./whatsapp";
+import { SEND_TOOL, SEND_TOOL_NAME, WHATSAPP_PROMPT, withOffer } from "./whatsapp-tools";
 
 const REPLY = "Try out the demo by calling. Tap the button to talk to our AI butler.";
 const REPLY_FALLBACK = "Try out the demo by calling. Tap the phone icon at the top of this chat to talk to our AI butler.";
@@ -13,6 +16,8 @@ const REPLY_FALLBACK = "Try out the demo by calling. Tap the phone icon at the t
 const REPLY_EVERY_MS = 60_000;
 /** How long "typing..." shows before the reply arrives. */
 const TYPING_MS = 2_000;
+/** Most messages one call can have sent. */
+const MAX_SENDS = 5;
 
 export const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. How may I be of service?";
 
@@ -30,7 +35,28 @@ export class WhatsAppCall extends DurableObject<Env> {
   #graph = new WhatsAppCalls(this.env.WHATSAPP_TOKEN, this.env.WHATSAPP_PHONE_NUMBER_ID);
   // Flux is sent the caller's native 48 kHz, as a technical showcase. Set WHATSAPP_STT_RATE=16000 to downsample instead.
   #sttRate = (this.env as unknown as Record<string, string | undefined>).WHATSAPP_STT_RATE === "16000" ? 16_000 : 48_000;
-  #voice: CallAgent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p), this.#sttRate); // replaced by Pipecat when it starts
+  #voice: CallAgent = this.#builtInAgent(); // replaced by Pipecat when it starts
+
+  #builtInAgent(): VoiceAgent {
+    const agent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p), this.#sttRate);
+    agent.customise({
+      prompt: WHATSAPP_PROMPT,
+      tools: [...TOOLS, SEND_TOOL],
+      runTool: async (name, args) => {
+        if (name === SEND_TOOL_NAME) return this.sendToCaller(args);
+        const result = await runTool(name, args);
+        await this.remember(name, args, result);
+        return withOffer(name, result);
+      },
+    });
+    agent.onEndCall = () => void this.endAfterGoodbye();
+    return agent;
+  }
+
+  /** The `end_call` tool, for either agent. */
+  async endAfterGoodbye(): Promise<void> {
+    this.ctx.waitUntil(this.#voice.whenQuiet().then(() => this.#end("agent said goodbye")));
+  }
   #callId = "";
   #simulated = false; // a test call from /api/whatsapp/simulate: nothing is sent to Meta
   #started = false;
@@ -63,6 +89,9 @@ export class WhatsAppCall extends DurableObject<Env> {
       this.#callId = event.id;
       await this.ctx.storage.put("callId", event.id);
       if (event.event === "connect") console.log("whatsapp call from", maskNumber(event.from), event.id);
+      // Kept for the length of the call, so we can send them what they ask for.
+      if (event.event === "connect" && event.from) await this.ctx.storage.put("from", event.from);
+      await this.ctx.storage.put("origin", origin); // for links to our pictures
       if (event.event === "connect" && event.sdp) this.ctx.waitUntil(this.#start(event.sdp, origin).then(() => {}));
       else if (event.event === "terminate") this.ctx.waitUntil(this.#teardown(`meta terminate (${event.status ?? "?"}, ${event.duration ?? 0}s)`));
       return new Response(null, { status: 204 });
@@ -97,10 +126,50 @@ export class WhatsAppCall extends DurableObject<Env> {
       this.#simulated = true;
       await this.ctx.storage.put("callId", callId);
       await this.ctx.storage.put("simulated", true);
+      await this.ctx.storage.put("origin", origin); // for links to our pictures
       const answer = await this.#start(sdp, origin, pipecat);
       return answer ? Response.json({ callId, sdp: answer }) : Response.json({ error: "call not started" }, { status: 503 });
     }
     return new Response("not found", { status: 404 });
+  }
+
+  /** Note what was looked up, so it can be sent exactly as the caller heard it. */
+  async remember(name: string, argsJson: string, result: unknown): Promise<void> {
+    const kind = KIND_OF_TOOL[name];
+    if (!kind || !result || typeof result !== "object" || "error" in result) return;
+    let args: Record<string, unknown> = {};
+    try {
+      args = JSON.parse(argsJson || "{}");
+    } catch {}
+    const before = (await this.ctx.storage.get<Lookup[]>(`looked:${kind}`)) ?? [];
+    await this.ctx.storage.put(`looked:${kind}`, keep(kind, before, { args, result }));
+  }
+
+  /** The `send_to_whatsapp` tool, for either agent. It can only ever message the person on this call. */
+  async sendToCaller(argsJson: string): Promise<{ sent: boolean; reason?: string }> {
+    try {
+      const { what } = JSON.parse(argsJson) as { what?: Kind };
+      const to = await this.ctx.storage.get<string>("from");
+      const simulated = (await this.ctx.storage.get<boolean>("simulated")) ?? false;
+      if (!to && !simulated) return { sent: false, reason: "no number to send to" };
+      const lookups = (await this.ctx.storage.get<Lookup[]>(`looked:${what}`)) ?? [];
+      const card = await cardFor(what!, lookups, (await this.ctx.storage.get<string>("origin")) ?? "");
+      if (!card) return { sent: false, reason: "nothing has been looked up to send" };
+      const sends = (await this.ctx.storage.get<number>("sends")) ?? 0;
+      if (sends >= MAX_SENDS) return { sent: false, reason: "that is enough messages for one call" };
+      await this.ctx.storage.put("sends", sends + 1);
+      if (simulated) console.log("simulated send", what, card.body.length, "characters");
+      else {
+        // If the card is refused, the words still get there.
+        await this.#graph.sendCard(to!, card).catch(() => this.#graph.sendText(to!, card.body));
+        if (card.followUp) await this.#graph.sendText(to!, card.followUp);
+      }
+      console.log("sent to whatsapp caller", what);
+      return { sent: true };
+    } catch (error) {
+      console.error("send to caller failed", error);
+      return { sent: false, reason: "the message would not send" };
+    }
   }
 
   /** The time limit: say goodbye, let it play out, then hang up through Meta's API. */
@@ -208,6 +277,7 @@ export class WhatsAppCall extends DurableObject<Env> {
     this.#ended = true;
     console.log("whatsapp teardown", why);
     this.ctx.storage.deleteAlarm().catch(() => {});
+    this.ctx.storage.delete("from").catch(() => {});
     if (this.#holdsSlot) {
       this.#holdsSlot = false;
       limiterFor(this.env).release(this.#callId).catch(() => {});

@@ -47,10 +47,19 @@ answer. WhatsApp needs no media bridge of ours.
 | `src/voice-agent.ts` | The original hand-built agent, now the fallback |
 | `src/sfu.ts` | Small client for the SFU and SIP REST APIs |
 | `src/tools.ts`, `src/orders.ts`, `src/system-prompt.md` | What the agent can do and how it talks |
+| `src/end-call.ts` | Lets the agent hang up after saying goodbye |
+| `src/whatsapp-tools.ts`, `src/cards.ts` | Sends WhatsApp callers what they asked about, as a card |
+| `src/card-images/`, `src/weather-images/` | The cards' header pictures, served by the Worker |
 | `src/limiter.ts` | Cap on concurrent calls |
 | `src/room.ts`, `src/announcer.ts` | An earlier conference-room demo (it has no web page at the moment) |
 | `asterisk/` | PJSIP and dialplan templates |
 | `NOTES.md` | Build log, including dead ends. Older sections are out of date |
+
+## What WhatsApp callers get
+
+Ask the butler for a recipe, the weather, a joke, the sleeps until Christmas, a superhero or a pizza order, and it
+offers to send it to you on WhatsApp. It only sends after a yes, only to the person on the call, and at most five
+times. Recipes come from TheMealDB and weather from Open-Meteo (free for non-commercial use).
 
 ## Run your own
 

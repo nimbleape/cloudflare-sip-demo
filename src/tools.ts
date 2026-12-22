@@ -1,8 +1,9 @@
+import { END_TOOL } from "./end-call";
 import { XMAS_TOOLS, runXmasTool } from "./christmas";
 import { HERO_TOOLS, runHeroTool } from "./heroes";
 import { ORDER_TOOLS, runOrderTool } from "./orders";
 
-export const TOOLS = [...ORDER_TOOLS, ...HERO_TOOLS, ...XMAS_TOOLS];
+export const TOOLS = [...ORDER_TOOLS, ...HERO_TOOLS, ...XMAS_TOOLS, END_TOOL];
 
 /** Run a tool the model asked for. Always returns something JSON-serialisable, never throws. */
 export async function runTool(name: string, argsJson: string): Promise<unknown> {

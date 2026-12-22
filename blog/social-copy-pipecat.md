@@ -76,6 +76,7 @@ US +1 917 456 9642
 WhatsApp: https://wa.me/441304796732
 
 Write-up: https://nimblea.pe/blog/pipecat-in-a-cloudflare-container
+Pipecat: https://www.pipecat.ai
 Code (MIT): https://github.com/nimbleape/cloudflare-sip-demo
 
 #Pipecat #Cloudflare #VoiceAI #WebRTC

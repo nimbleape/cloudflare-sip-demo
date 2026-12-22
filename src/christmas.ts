@@ -33,18 +33,21 @@ function conditions(code: number): string {
   return "unsettled";
 }
 
+async function findPlace(asked: string) {
+  const known = PLACES[asked.toLowerCase()];
+  if (known) return known;
+  const geo = await getJson<{ results?: { name: string; country?: string; latitude: number; longitude: number }[] }>(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(asked)}&count=1`,
+  );
+  const hit = geo.results?.[0];
+  return hit && { name: [hit.name, hit.country].filter(Boolean).join(", "), latitude: hit.latitude, longitude: hit.longitude };
+}
+
 async function weather(args: Record<string, unknown>) {
   const asked = String(args.place ?? "").trim();
   if (!asked) return { error: "no place given" };
-  let place = PLACES[asked.toLowerCase()];
-  if (!place) {
-    const geo = await getJson<{ results?: { name: string; country?: string; latitude: number; longitude: number }[] }>(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(asked)}&count=1`,
-    );
-    const hit = geo.results?.[0];
-    if (!hit) return { error: `could not find a place called ${asked}` };
-    place = { name: [hit.name, hit.country].filter(Boolean).join(", "), latitude: hit.latitude, longitude: hit.longitude };
-  }
+  const place = await findPlace(asked);
+  if (!place) return { error: `could not find a place called ${asked}` };
   const w = await getJson<{ current: { temperature_2m: number; wind_speed_10m: number; snowfall: number; weather_code: number } }>(
     `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
       `&current=temperature_2m,wind_speed_10m,snowfall,weather_code`,
@@ -166,4 +169,96 @@ export async function runXmasTool(name: string, args: Record<string, unknown>): 
     default:
       return undefined;
   }
+}
+
+// ---- what WhatsApp callers are sent ----
+
+export type Card = {
+  image?: string;
+  body: string; // at most 1024 characters
+  footer: string; // at most 60
+  button: { label: string; url: string }; // label at most 20
+  followUp?: string;
+};
+
+const ABOUT = "https://nimblea.pe/blog/pipecat-in-a-cloudflare-container";
+
+/** The method as numbered steps, within the 4096 characters a WhatsApp text holds. */
+function steps(instructions: string): string {
+  let lines = instructions.split(/[\r\n]+/).map((l) => l.trim()).filter((l) => l && !/^(step\s*)?\d+\.?$/i.test(l));
+  if (lines.length < 3) lines = lines.join(" ").split(/(?<=[.!])\s+(?=[A-Z])/);
+  let out = "*Method*";
+  for (const [i, line] of lines.entries()) {
+    const next = `\n\n*${i + 1}.* ${line.replace(/^(step\s*)?\d+[.):]\s*/i, "")}`;
+    if (out.length + next.length > 4000) return `${out}\n\n…`;
+    out += next;
+  }
+  return out;
+}
+
+async function recipeCard(dish: string): Promise<Card | null> {
+  const found = await getJson<{ meals: Meal[] | null }>(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(dish)}`);
+  const meal = found.meals?.[0];
+  if (!meal) return null;
+  let body = `*${meal.strMeal}*\n_${meal.strArea} ${meal.strCategory}_\n\n*You will need*`;
+  for (let i = 1; i <= 20; i++) {
+    const name = meal[`strIngredient${i}`]?.trim();
+    const line = name && `\n• ${[meal[`strMeasure${i}`]?.trim(), name].filter(Boolean).join(" ")}`;
+    if (line && body.length + line.length <= 1024) body += line;
+  }
+  const url = meal.strSource || meal.strYoutube;
+  return {
+    image: meal.strMealThumb ?? undefined,
+    body,
+    footer: "Your butler • Recipe from TheMealDB",
+    button: url ? { label: "Original recipe", url } : { label: "How this works", url: ABOUT },
+    followUp: steps(meal.strInstructions),
+  };
+}
+
+const SKY: Record<string, string> = { clear: "☀️", "partly cloudy": "⛅", foggy: "🌫️", drizzle: "🌦️", rain: "🌧️", "rain showers": "🌦️", snow: "❄️", "snow showers": "🌨️", thunderstorms: "⛈️" };
+
+/** Which of our pictures (src/weather-images/) goes with these conditions. */
+function picture(sky: string, night: boolean): string {
+  const dayOrNight = (name: string) => (night ? `${name}-night` : name);
+  if (sky === "clear") return dayOrNight("clear");
+  if (sky === "foggy") return "fog";
+  if (sky === "drizzle" || sky.startsWith("rain")) return "rain";
+  if (sky.startsWith("snow")) return "snow";
+  if (sky === "thunderstorms") return "storm";
+  return dayOrNight("cloudy");
+}
+
+async function weatherCard(asked: string, origin: string): Promise<Card | null> {
+  const place = await findPlace(asked);
+  if (!place) return null;
+  const w = await getJson<{
+    current: { temperature_2m: number; wind_speed_10m: number; weather_code: number; is_day: number };
+    daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[] };
+  }>(
+    `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+      `&current=temperature_2m,wind_speed_10m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=auto`,
+  );
+  const sky = (code: number) => SKY[conditions(code)] ?? "🌡️";
+  const day = (date: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(date));
+  const c = w.current;
+  const days = w.daily.time.map(
+    (date, i) => `${sky(w.daily.weather_code[i])}  *${i ? day(date) : "Today"}*  ${Math.round(w.daily.temperature_2m_max[i])}° / ${Math.round(w.daily.temperature_2m_min[i])}°`,
+  );
+  const night = c.is_day === 0;
+  return {
+    image: `${origin}/img/weather/${picture(conditions(c.weather_code), night)}.jpg`,
+    body:
+      `${night && c.weather_code === 0 ? "🌙" : sky(c.weather_code)}  *${place.name}*\n\nNow: *${Math.round(c.temperature_2m)}°C*, ${conditions(c.weather_code)}\n` +
+      `Wind ${Math.round(c.wind_speed_10m)} km/h\n\n${days.join("\n")}`,
+    footer: "Your butler • Weather by Open-Meteo.com",
+    button: { label: "How this works", url: ABOUT },
+  };
+}
+
+/** A recipe or the weather laid out to be read on a screen, built from the same sources the agent speaks from. */
+export async function writtenCard(what: string, subject: string, origin: string): Promise<Card | null> {
+  if (what === "recipe") return recipeCard(subject);
+  if (what === "weather") return weatherCard(subject, origin);
+  return null;
 }

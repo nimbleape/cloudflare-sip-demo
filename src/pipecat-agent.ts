@@ -1,3 +1,4 @@
+import { untilQuiet } from "./end-call";
 import { encodePacket, monoToStereo } from "./packet";
 import type { Channel } from "./pipecat";
 import type { VoiceAgent } from "./voice-agent";
@@ -10,7 +11,7 @@ const RECORD = false;
 
 const READY_BUDGET_MS = 12_000; // a SIP call that isn't answered in about 30 s is dropped by Cloudflare
 
-export type CallAgent = Pick<VoiceAgent, "playTo" | "startListening" | "hear" | "greet" | "sayFinal" | "stop">;
+export type CallAgent = Pick<VoiceAgent, "playTo" | "startListening" | "hear" | "greet" | "sayFinal" | "whenQuiet" | "stop">;
 
 type Options = {
   callId: string;
@@ -158,6 +159,10 @@ class PipecatAgent implements CallAgent {
   }
 
   async sayFinal(_text: string) {} // the container says its own goodbye
+
+  whenQuiet() {
+    return untilQuiet(() => this.#pcm.length >= FRAME_MONO_BYTES || Date.now() - this.#lastAudio < 200);
+  }
 
   stop() {
     if (this.#stopped) return;

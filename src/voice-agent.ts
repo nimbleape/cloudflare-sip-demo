@@ -1,3 +1,4 @@
+import { END_RESULT, END_TOOL_NAME, untilQuiet } from "./end-call";
 import { encodePacket, monoToStereo } from "./packet";
 import SYSTEM_PROMPT from "./system-prompt.md";
 import { runTool, TOOLS } from "./tools";
@@ -33,6 +34,18 @@ export class VoiceAgent {
   #history: Record<string, unknown>[] = [{ role: "system", content: SYSTEM_PROMPT }];
 
   #sttRate: number;
+
+  /** Set by the call's owner: the model has asked to hang up. */
+  onEndCall: () => void = () => {};
+  #tools: unknown[] = TOOLS;
+  #runTool = runTool;
+
+  /** Give this call's agent an extra prompt and different tools. Call before the conversation starts. */
+  customise(extra: { prompt: string; tools: unknown[]; runTool: typeof runTool }) {
+    this.#history = [{ role: "system", content: SYSTEM_PROMPT + extra.prompt }];
+    this.#tools = extra.tools;
+    this.#runTool = extra.runTool;
+  }
 
   /** `sttRate`: the sample rate of the mono s16le audio given to `hear`, which Flux is opened at. */
   constructor(env: Env, waitUntil: (promise: Promise<unknown>) => void, sttRate = STT_RATE) {
@@ -142,7 +155,7 @@ export class VoiceAgent {
     try {
       // The model may answer, or ask for tools (then we run them and let it continue), at most 3 rounds.
       for (let round = 0; round < 3; round++) {
-        const stream = (await (this.#env.AI as any).run(LLM, { messages: this.#history, tools: TOOLS, stream: true, max_tokens: 200 })) as ReadableStream;
+        const stream = (await (this.#env.AI as any).run(LLM, { messages: this.#history, tools: this.#tools, stream: true, max_tokens: 200 })) as ReadableStream;
         const calls: { id: string; name: string; args: string }[] = [];
         let text = "";
         let pending = "";
@@ -179,7 +192,9 @@ export class VoiceAgent {
           tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args } })),
         });
         for (const c of calls) {
-          const result = await runTool(c.name, c.args);
+          const ending = c.name === END_TOOL_NAME;
+          if (ending) this.onEndCall();
+          const result = ending ? END_RESULT : await this.#runTool(c.name, c.args);
           console.log("tool", c.name, c.args, JSON.stringify(result));
           this.#history.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(result) });
         }
@@ -221,6 +236,11 @@ export class VoiceAgent {
     } finally {
       if (this.#ttsAbort === abort) this.#ttsAbort = null;
     }
+  }
+
+  /** Resolves when we have finished talking. */
+  whenQuiet() {
+    return untilQuiet(() => this.#pcm.length > 0 || this.#ttsAbort !== null);
   }
 
   /** Time is up: drop whatever is in flight, say `text`, and wait (up to 12 s) for it to play out. */
