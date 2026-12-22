@@ -1,0 +1,12 @@
+*
+!server.py
+!pipeline.py
+!serializer.py
+!requirements.txt
+!recording.py
+!turns.py
+!noise_suppression.py
+!rnnoise_native.py
+!rnnoise_go/bridge.go
+!rnnoise_go/go.mod
+!rnnoise_go/go.sum

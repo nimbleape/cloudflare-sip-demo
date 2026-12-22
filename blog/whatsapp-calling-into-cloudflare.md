@@ -125,3 +125,14 @@ If you want to connect another third-party WebRTC peer to the SFU, the lessons c
 Next, we want to try running the agent in a Cloudflare Container with Pipecat, using the Workers AI models without API keys.
 
 The code is here: https://github.com/nimbleape/cloudflare-sip-demo
+
+## Update, 22 December 2026: `thirdparty` is documented
+
+The Cloudflare team has sent us the official
+[Realtime API spec](https://developers.cloudflare.com/realtime/static/realtime-api-2024-05-21.yaml), and it includes
+`thirdparty` as a query parameter when you create a session. It is described as: "Session is intended to connect to an
+ICE-lite peer like a third party SFU/server". So the flag we called undocumented above is a documented option, meant for
+exactly this kind of peer. Thank you, Cloudflare.
+
+The spec doesn't mention the DTLS role, so removing `a=ice-lite` from Meta's offer is still our own workaround, based on
+what we saw by probing the SFU.

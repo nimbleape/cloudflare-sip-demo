@@ -1,4 +1,12 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, defineContainer, exports } from "cf/config";
+import * as entrypoint from "./src/worker.ts" with { type: "cf-worker" };
+
+/** One Pipecat server per call (container/). CallLimiter caps how many run at once. */
+const pipecat = defineContainer({
+	name: "cloudflare-sip-demo-pipecat",
+	schedulingPolicy: "durable-object",
+	images: { base: { dockerfile: "./container/Dockerfile" } },
+});
 
 /**
  * Secret-like files were detected but not read or migrated: .dev.vars, .dev.vars.example. Only `secrets.required` entries are migrated.
@@ -9,7 +17,7 @@ export default defineConfig({
 	worker: {
 		name: "cloudflare-sip-demo",
 		compatibilityDate: "2026-12-01",
-		entrypoint: "src/worker.ts",
+		entrypoint,
 		observability: { enabled: true },
 		env: {
 			ROOM: bindings.durableObject({
@@ -31,6 +39,10 @@ export default defineConfig({
 			WHATSAPP: bindings.durableObject({
 				worker: "cloudflare-sip-demo",
 				exportName: "WhatsAppCall",
+			}),
+			PIPECAT: bindings.durableObject({
+				worker: "cloudflare-sip-demo",
+				exportName: "PipecatBox",
 			}),
 			AI: bindings.ai({}),
 			// Secrets the Worker reads. Values come from .dev.vars locally and `wrangler secret bulk` / `--secrets-file` when deployed.
@@ -61,6 +73,11 @@ export default defineConfig({
 			WhatsAppCall: exports.durableObject({
 				storage: "sqlite",
 			}),
+			PipecatBox: exports.durableObject({
+				storage: "sqlite",
+				container: pipecat,
+			}),
 		},
 	},
+	containers: [pipecat],
 });

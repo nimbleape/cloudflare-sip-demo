@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 480" width="1060" height="480" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="A call arrives over a WebSocket at a Worker and a Durable Object, which starts one container running Pipecat. The container has no internet and reaches Workers AI only through a Worker that holds the AI binding">
+<defs><marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker><marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f6821f"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1fa855"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker><marker id="an" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker></defs>
+<rect x="1" y="1" width="1058" height="478" rx="16" fill="#fafaf9" stroke="#cbd5e1"/>
+<text x="98" y="40" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">CALLER</text>
+<text x="620" y="40" font-size="12" fill="#6b7280" font-weight="600" text-anchor="middle">CLOUDFLARE</text>
+<rect x="200" y="52" width="832" height="372" rx="14" fill="#fff3e6" stroke="#f6821f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="28" y="104" width="140" height="104" rx="12" fill="#eef2f7" stroke="#475569" stroke-width="1.5"/>
+<text x="98.0" y="140.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Caller</text>
+<text x="98.0" y="159.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">WebSocket,</text>
+<text x="98.0" y="178.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">raw audio</text>
+<rect x="222" y="104" width="130" height="104" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="287.0" y="150.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Worker</text>
+<text x="287.0" y="169.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">routes the call</text>
+<rect x="388" y="104" width="156" height="104" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="466.0" y="140.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Durable Object</text>
+<text x="466.0" y="159.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">one per call:</text>
+<text x="466.0" y="178.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">starts the container</text>
+<line x1="170" y1="144" x2="220" y2="144" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="220" y1="168" x2="170" y2="168" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="354" y1="144" x2="386" y2="144" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="386" y1="168" x2="354" y2="168" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="546" y1="144" x2="578" y2="144" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<line x1="578" y1="168" x2="546" y2="168" stroke="#6b7280" stroke-width="2" marker-end="url(#ak)"/>
+<rect x="580" y="72" width="432" height="180" rx="14" fill="#fff" stroke="#475569" stroke-width="2"/>
+<text x="796" y="98" font-size="14" fill="#1f2937" font-weight="700" text-anchor="middle">Container: one per call, internet off</text>
+<rect x="594" y="118" width="88" height="72" rx="10" fill="#f1eafe" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="638.0" y="148.0" font-size="14" fill="#7c3aed" font-weight="650" text-anchor="middle">rnnoise-go</text>
+<text x="638.0" y="167.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">our RNNoise</text>
+<rect x="698" y="118" width="88" height="72" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="742.0" y="148.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Flux</text>
+<text x="742.0" y="167.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">hears</text>
+<line x1="683" y1="154" x2="697" y2="154" stroke="#6b7280" stroke-width="1.5" marker-end="url(#ak)"/>
+<rect x="802" y="118" width="88" height="72" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="846.0" y="148.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">LLM</text>
+<text x="846.0" y="167.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">thinks</text>
+<line x1="787" y1="154" x2="801" y2="154" stroke="#6b7280" stroke-width="1.5" marker-end="url(#ak)"/>
+<rect x="906" y="118" width="88" height="72" rx="10" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="950.0" y="148.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Aura</text>
+<text x="950.0" y="167.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">speaks</text>
+<line x1="891" y1="154" x2="905" y2="154" stroke="#6b7280" stroke-width="1.5" marker-end="url(#ak)"/>
+<text x="796" y="218" font-size="12.5" fill="#6b7280" font-weight="600" text-anchor="middle">Pipecat 1.15.0, unpatched</text>
+<text x="796" y="237" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">records caller and agent</text>
+<rect x="580" y="316" width="220" height="84" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="690.0" y="352.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">AiProxy (Worker)</text>
+<text x="690.0" y="371.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">holds the AI binding</text>
+<rect x="846" y="316" width="166" height="84" rx="12" fill="#fff" stroke="#f6821f" stroke-width="1.5"/>
+<text x="929.0" y="352.0" font-size="14" fill="#1f2937" font-weight="650" text-anchor="middle">Workers AI</text>
+<text x="929.0" y="371.0" font-size="12" fill="#6b7280" font-weight="400" text-anchor="middle">Flux, LLM, Aura 2</text>
+<line x1="668" y1="254" x2="668" y2="314" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<line x1="712" y1="314" x2="712" y2="254" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<text x="724" y="282" font-size="12" fill="#f6821f" font-weight="700" text-anchor="start">http://ai.internal</text>
+<text x="724" y="299" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">no keys</text>
+<line x1="802" y1="346" x2="844" y2="346" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<line x1="844" y1="370" x2="802" y2="370" stroke="#f6821f" stroke-width="2" marker-end="url(#ao)"/>
+<path d="M578 358 L466 358 L466 212" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#ap)"/>
+<text x="522" y="348" font-size="12" fill="#7c3aed" font-weight="700" text-anchor="middle">recording</text>
+<text x="454" y="292" font-size="12" fill="#6b7280" font-weight="400" text-anchor="end">kept for a day</text>
+<text x="530" y="456" font-size="13" fill="#6b7280" font-weight="400" text-anchor="middle">The call gets a whole Linux box to itself, and nothing secret goes inside it.</text>
+</svg>

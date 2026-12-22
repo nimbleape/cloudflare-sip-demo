@@ -689,7 +689,7 @@ Goal: the agent brain runs as Pipecat in a Container behind a Durable Object, ta
 
 ### Pipecat-in-a-container spike, local results (2026-12-21)
 
-Separate project: `~/git/nimbleape/pipecat-container-spike` (Worker + Durable Object that starts a Python/aiohttp container; `AiGateway` WorkerEntrypoint holding the Workers AI binding; container calls it as `http://ai.internal/...` via `interceptOutboundHttp`, `enableInternet: false`). Run with `cf dev` on this machine (Docker Desktop, arm64: local image is arm64; **Cloudflare needs linux/amd64**, so flip the Dockerfile `FROM --platform` before deploying). AI binding is remote in `cf dev`. **All local; not yet proven on Cloudflare** (local intercepts use a TPROXY sidecar inside Docker's VM).
+Separate project: `~/git/nimbleape/pipecat-container-spike` (Worker + Durable Object that starts a Python/aiohttp container; `AiProxy` WorkerEntrypoint holding the Workers AI binding; container calls it as `http://ai.internal/...` via `interceptOutboundHttp`, `enableInternet: false`). Run with `cf dev` on this machine (Docker Desktop, arm64: local image is arm64; **Cloudflare needs linux/amd64**, so flip the Dockerfile `FROM --platform` before deploying). AI binding is remote in `cf dev`. **All local; not yet proven on Cloudflare** (local intercepts use a TPROXY sidecar inside Docker's VM).
 
 - **[OBS] Keyless works.** The container has no keys (only Python's own `GPG_KEY` in env) and still reached Workers AI through the intercept.
 - **[OBS] LLM via intercept:** `POST http://ai.internal/llm` streams SSE; first token 0.59 s.
@@ -730,3 +730,125 @@ The agent's own voice is requested from Aura 2 at 48 kHz and goes out through th
 A user who messages the number gets: read ticks + "typing..." (Graph `status: read` with `typing_indicator`), a 2 s pause, then an interactive `voice_call` message ("Call the demo" button). Falls back to a plain text reply if Meta rejects the button. Needs the app subscribed to the `messages` webhook field and a token with `whatsapp_business_messaging`. Handled in `WhatsAppCall` (`/message`), one Durable Object per sender (`msg:<from>`), which dedupes Meta's retries and allows one reply per sender per minute. Messages for other phone-number IDs, delivery receipts and reactions are ignored. Confirmed working with a real message.
 
 Token in use: a personal user token, valid, `expires_at: 0` but data access expires 2027-03-21. A System User token would be better for a long-lived public number.
+
+## Pipecat-in-a-container spike, deployed on Cloudflare (2026-12-22)
+
+The registry error is gone (Dan was told the account was fixed). `cf deploy --secrets-file .dev.vars` pushed the image to `registry.cloudflare.com` and deployed `pipecat-container-spike`. The probe URLs now require an `x-spike-token` header (secret `SPIKE_TOKEN`), because they start containers and spend Workers AI. All figures below are **[OBS] on Cloudflare**, a few runs each, not a benchmark.
+
+- **Keyless works.** No keys in the container env (only the Python image's `GPG_KEY`).
+- **LLM** through the intercept: first token 0.20 s. **Aura:** first bytes 0.14 s, 2.5 s of audio in 1.75 s total.
+- **Flux over a WebSocket through `interceptOutboundHttp` works** (undocumented as far as we found): connected in 0.08-0.19 s, exact transcript both runs.
+- **Full chain** (Aura -> Flux -> LLM) ran inside the container; LLM first token about 0.1 s.
+- **Audio WebSocket** client -> Worker -> DO -> container: 100 x 640-byte frames echoed, median 11.8 ms, p95 41 ms, measured from Dan's Mac (so it includes the internet leg; not comparable with the local 1 ms).
+- **Cold start:** 4.0 s for the first container, 0.9 s for a second one (tiny image: Python + aiohttp; a real Pipecat image will be much bigger).
+- **Outbound UDP works** with `enableInternet: true`: STUN reply from stun.cloudflare.com in 1 ms, mapped address returned. UDP is still not documented. Inbound UDP to a container is not tested.
+- One `404 error code: 1042` on a probe seconds after the first deploy; two re-runs passed.
+
+## One Pipecat server per call, in a Cloudflare Container (2026-12-22)
+
+`pipecat-container-spike`: the container runs a cut-down copy of an existing jambonz Pipecat server (Pipecat 1.15.0; Deepgram Flux, OpenAI-compatible LLM and Deepgram HTTP TTS services, all stock) that accepts one `/call` WebSocket and exits afterwards. It has no internet and no keys: all three services point at `http://ai.internal`, answered by the Worker with the AI binding. Interface in `CONTRACT.md`. Tools run in the Worker.
+
+**[OBS] on Cloudflare**, one scripted call plus three short ones, instance `standard-1`:
+- Greeting, one tool call (`get_order_status`, correct answer), one barge-in (`clear` 0.7 s after the caller started talking over the agent) and the 60 s goodbye all worked.
+- First agent audio 0.73 s and 1.22 s after the caller stopped speaking. On the order question that first audio was the filler ("One moment, let me check"); the answer was synthesised about 4 s after the caller stopped, probably because it waits for the filler to play.
+- Flux stayed connected through the intercept for the whole 60 s call.
+- Connect to greeting audio: 3.1-3.8 s on a new container; 9.9 s on the first call after the deploy.
+- Image about 113 MB compressed once numba, llvmlite and onnxruntime are removed (unused here).
+- Model oddities: a stray "Thank you." before the order answer, and once a joke setup with no punchline (no joke tool call reached the Worker). Two later joke calls finished; one used the tool, which shows streamed tool calls get through the chunk adapter.
+- The container's own logs did not show up in the Workers observability query; only the Worker's lines did.
+- Not done: no denoising, no SIP (8 kHz) test, not wired to the phone or WhatsApp lines.
+
+### rnnoise-go in the Pipecat container (2026-12-22)
+
+Caller audio goes through `rnnoise-go` before Flux. This is the point of using a container: a native library in the
+pipeline, which Pipecat running inside Python Durable Objects couldn't load.
+
+- Cross-compiled in a Go stage (`CGO_ENABLED=1`, `-buildmode=c-shared`), so it builds on Apple Silicon.
+- The server self-tests the library at all five rates before `/health` answers, and the Durable Object logs that body.
+  On Cloudflare `standard-1`: fixed 20 ms delay, about 0.32 ms per 20 ms chunk at 48 kHz.
+- Locally, fan-like noise on its own dropped from 1974 to 9 RMS.
+- On Cloudflare, three calls each with and without it (`?denoise=0`) and that noise mixed in: Flux transcribed the
+  question exactly all six times, and time to the first reply audio (usually the filler line) overlapped. No
+  measurable benefit for STT in this test. Louder noise, other voices and 8 kHz phone audio are untested.
+- Five of those six calls answered. In one (suppression on) the model said "let me check" and ended its reply
+  without calling the tool: one LLM request, no tool request. Similar to the earlier joke with no punchline.
+
+### Call recording and local turn detection in the Pipecat container (2026-12-22)
+
+- **Recording:** `AudioBufferProcessor` after the output transport, caller left and agent right, encoded to Ogg Opus
+  during the call with the libsndfile already in the `soundfile` wheel. Uploaded at the end to
+  `http://ai.internal/recording`; the Worker takes the call id from the intercept's props (not from the container) and
+  stores it in that call's Durable Object for 24 hours. `GET /recording/<id>` needs the spike token. No R2, no keys.
+  The greeting says the call is being recorded. All 12 test calls saved a playable stereo file (about 300 KB).
+- **`?turns=smart`:** Nova-3 (works over the binding with `{ websocket: true }`) with Silero VAD and Smart Turn v3 in
+  the container, caller audio downsampled to 16 kHz. On `standard-1`: models load in ~130 ms, Smart Turn ~90 ms per run.
+- **Three calls per mode per utterance, synthetic `say` voice:**
+  - One sentence: reply audio 0.8-0.9 s after speech ended (Flux), 1.0-1.1 s (smart; one of the three got no reply
+    before the test hung up: slow start, transcript arrived about 10 s late, cause unknown).
+  - Sentence with a 1 s pause: smart answered during the pause 3/3 and was audible. Flux split it 1/3, and the reply
+    was cancelled before it was heard. A synthetic voice may not be a fair test of Smart Turn.
+
+### Container cost (2026-12-22, list prices, estimate)
+
+Per one-minute call: Aura 2 ~1.8c (assumes 600 characters spoken), Flux 0.77c, container at most 0.14c, LLM ~0.1c,
+Durable Object ~0.01c. About 2.8c in all; the container is about 5%. Excludes Twilio/WhatsApp charges, the US$5 Workers
+Paid plan and free allowances. Nova-3 is 0.92c a minute. Idle memory was ~175 MB locally, so `basic` (1 GiB) may do.
+
+Follow-up the same day:
+- Smart Turn's own log for the paused sentence: at the pause it said "complete" with probability 0.92-0.97, three
+  calls of three, 50-105 ms a run. So the early reply is the model's decision, on this synthetic voice.
+- Flux comparison: drop its third paused run (the test caller started mid-greeting). Flux split 1 of 2 clean runs.
+- The greeting is now uninterruptible when recording, so the notice is always played.
+- A full one-minute call recorded to the time-up goodbye: 66.5 s stereo, 632 KB, 598 characters spoken by the agent.
+- Compressed image is now about 145 MB (`docker save | gzip`) with onnxruntime and rnnoise-go.
+- Container billing is assumed to stop when the process exits; not verified.
+
+### Held calls: don't answer until the container is ready (2026-12-22)
+
+`/call?hold=1`: the container sends `ready`, waits for `start`, then greets, records and starts the one-minute timer.
+See the spike's `CONTRACT.md`. Not wired into the WhatsApp or SIP lines.
+
+- **[OBS] Flux returns no transcript after a few seconds without audio** (held 5 s and 20 s: nothing). The container now
+  feeds it silence until `start`, after which 5, 20, 25 and 40 s holds all worked. Nova-3 (`turns=smart`) survived a
+  20 s hold without it.
+- On Cloudflare: ready 3.5-4.1 s after connecting (9.2 s on the first call after a deploy), greeting 0.21-0.28 s after
+  `start`. Caller giving up records nothing; no `start` in 45 s ends with `not_answered`.
+- The Durable Object returns 503 and destroys the container if it isn't healthy within 20 s. Not exercised.
+- Container start alone, 8 fresh ones: 2.7-6.0 s, median about 3.5 s. The app itself takes 3.3 s to load on a Mac.
+
+### Calls to the live demo, 20-22 Dec (from Worker logs, UTC)
+
+14 WhatsApp calls (mostly testing), of which five came from three other senders on 22 Dec; 9 phone calls (caller
+numbers are not logged).
+
+- Call counts above start at 20 Dec 20:28 UTC, the earliest event these logs hold; earlier calls aren't counted.
+- A caller hanging up 1 s after connecting, during start-up, leaves no container running (checked 60 s later).
+- **Known gap:** if Flux drops in mid-call the agent goes deaf with no error. It must be handled before a real line.
+
+### Masked caller numbers in the live logs (2026-12-22)
+
+`src/mask.ts`; lines `phone call from`, `whatsapp call from`, `whatsapp message from` (first two digits and last three).
+Deployed; no real call had arrived yet to exercise the new lines. Phone numbers come from `GET /sip/calls/{id}`
+(`sipFrom` holds the real caller ID, also after the call has ended), so no Asterisk change was needed. Looking up the
+nine calls of 20-22 Dec that way: +44…670 twice, and seven other numbers once each (five +1, one +48, one +52).
+
+### Build log: Pipecat on the live lines (2026-12-22)
+
+- Dan: "Ok let's deploy it to the actual pstn sip and WhatsApp worker." Live version `98d21e61`. **Before this: `d263a28d`.**
+- Added `src/pipecat.ts` (`PipecatBox`, `AiProxy`), `src/pipecat-agent.ts` (the bridge, same shape as `VoiceAgent`) and
+  `container/` (copied from the spike, plus a separate `out_rate`). The persona and tools are the live
+  `system-prompt.md` and `tools.ts`, so there is one copy of each.
+- **Switch:** `PIPECAT_ON_LIVE_CALLS` in `src/pipecat-agent.ts`. Set it to `false` and deploy to go back to the
+  hand-built agent. That agent is also used for a call if Pipecat isn't ready within 12 s.
+- Calls are answered only once the container says `ready` (3.2 s, 7.4 s and 9.8 s in three test calls).
+- **Recording is off** for real calls (`RECORD = false`).
+- Containers on `durable-object` scheduling take no `maxInstances`; `CallLimiter` (5) is the cap.
+- [OBS] `/api/whatsapp/simulate` deadlocked (it held the answer until the caller's audio arrived). Fixed: the test path
+  now answers first.
+- [OBS] Simulated WhatsApp calls passed: greeting, order lookup, two superhero lookups, Christmas joke, time-up goodbye
+  and hang-up. In one later call the model said "let me check" and made no tool call (the known gap).
+- [OBS] **First real PSTN call on Pipecat passed** (Dan, from the park, 15:09 UTC): container ready in 3.5 s, greeting
+  1.5 s after that, two Christmas recipe tool calls, call ended by the caller. Flux wrote "mint pie" for the first
+  question; the agent offered mince pies.
+- **Not tested:** a real WhatsApp call from Meta, and the fallback.
+- Nothing committed or pushed.

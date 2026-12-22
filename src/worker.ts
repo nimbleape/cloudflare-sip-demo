@@ -2,13 +2,14 @@ import { AgentCall, adapterToken } from "./agent";
 import { Announcer } from "./announcer";
 import { CallLimiter } from "./limiter";
 import { getOrder } from "./orders";
+import { AiProxy, PipecatBox } from "./pipecat";
 import { Room } from "./room";
 import { Sfu, SfuError } from "./sfu";
 import { verifySipEvent } from "./verify";
 import { parseCallEvents, parseInboundMessages, verifyMetaSignature } from "./whatsapp";
 import { WhatsAppCall } from "./whatsapp-call";
 
-export { AgentCall, Announcer, CallLimiter, Room, WhatsAppCall };
+export { AgentCall, AiProxy, Announcer, CallLimiter, PipecatBox, Room, WhatsAppCall };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -121,6 +122,13 @@ export default {
       return found ? json(found) : json({ error: "no such order" }, 404);
     }
 
+    // A Pipecat call's recording, if recording is switched on. Kept for a day.
+    const recording = url.pathname.match(/^\/api\/recording\/([^/]+)$/);
+    if (recording && request.method === "GET") {
+      if (!allowed(request, env)) return json({ error: "passcode required" }, 401);
+      return env.PIPECAT.get(env.PIPECAT.idFromName(decodeURIComponent(recording[1]))).fetch("https://box/recording");
+    }
+
     if (url.pathname === "/ws") {
       if (!allowed(request, env)) return new Response("passcode required", { status: 401 });
       return room.fetch(request);
@@ -129,12 +137,12 @@ export default {
     // Test the WhatsApp media path without WhatsApp: post an SDP offer, get the SFU's answer, and the agent talks to that peer.
     if (url.pathname === "/api/whatsapp/simulate" && request.method === "POST") {
       if (!allowed(request, env)) return json({ error: "passcode required" }, 401);
-      const { sdp } = (await request.json().catch(() => ({}))) as { sdp?: string };
+      const { sdp, pipecat } = (await request.json().catch(() => ({}))) as { sdp?: string; pipecat?: boolean };
       if (!sdp) return json({ error: "sdp required" }, 400);
       const callId = `sim-${crypto.randomUUID()}`;
       return env.WHATSAPP.get(env.WHATSAPP.idFromName(callId)).fetch("https://whatsapp/simulate", {
         method: "POST",
-        body: JSON.stringify({ sdp, callId, origin: url.origin }),
+        body: JSON.stringify({ sdp, callId, pipecat, origin: url.origin }),
       });
     }
 

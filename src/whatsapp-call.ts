@@ -1,3 +1,5 @@
+import { maskNumber } from "./mask";
+import { backstopMs, startAgent, type CallAgent } from "./pipecat-agent";
 import { DurableObject } from "cloudflare:workers";
 import { adapterToken, limiterFor, MAX_CALL_MS, MAX_CONCURRENT_CALLS, TIME_UP } from "./agent";
 import { decodePacket, stereo48ToMono16k, stereo48ToMono48k } from "./packet";
@@ -12,7 +14,7 @@ const REPLY_EVERY_MS = 60_000;
 /** How long "typing..." shows before the reply arrives. */
 const TYPING_MS = 2_000;
 
-const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. How may I be of service?";
+export const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. How may I be of service?";
 
 /** The name of the WhatsApp caller's transceiver in the SFU. The agent's track is pulled into it as `#wa-mic`. */
 const CALLER_TRACK = "wa-mic";
@@ -28,7 +30,7 @@ export class WhatsAppCall extends DurableObject<Env> {
   #graph = new WhatsAppCalls(this.env.WHATSAPP_TOKEN, this.env.WHATSAPP_PHONE_NUMBER_ID);
   // Flux is sent the caller's native 48 kHz, as a technical showcase. Set WHATSAPP_STT_RATE=16000 to downsample instead.
   #sttRate = (this.env as unknown as Record<string, string | undefined>).WHATSAPP_STT_RATE === "16000" ? 16_000 : 48_000;
-  #voice = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p), this.#sttRate);
+  #voice: CallAgent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p), this.#sttRate); // replaced by Pipecat when it starts
   #callId = "";
   #simulated = false; // a test call from /api/whatsapp/simulate: nothing is sent to Meta
   #started = false;
@@ -60,6 +62,7 @@ export class WhatsAppCall extends DurableObject<Env> {
       await this.ctx.storage.put(seen, Date.now());
       this.#callId = event.id;
       await this.ctx.storage.put("callId", event.id);
+      if (event.event === "connect") console.log("whatsapp call from", maskNumber(event.from), event.id);
       if (event.event === "connect" && event.sdp) this.ctx.waitUntil(this.#start(event.sdp, origin).then(() => {}));
       else if (event.event === "terminate") this.ctx.waitUntil(this.#teardown(`meta terminate (${event.status ?? "?"}, ${event.duration ?? 0}s)`));
       return new Response(null, { status: 204 });
@@ -70,6 +73,7 @@ export class WhatsAppCall extends DurableObject<Env> {
       const { id, from } = (await request.json()) as { id: string; from: string };
       if (await this.ctx.storage.get(`seen:${id}`)) return new Response(null, { status: 204 }); // Meta retries
       await this.ctx.storage.put(`seen:${id}`, Date.now());
+      console.log("whatsapp message from", maskNumber(from));
       const last = (await this.ctx.storage.get<number>("lastReply")) ?? 0;
       if (Date.now() - last < REPLY_EVERY_MS) return new Response(null, { status: 204 });
       await this.ctx.storage.put("lastReply", Date.now());
@@ -88,12 +92,12 @@ export class WhatsAppCall extends DurableObject<Env> {
 
     // Test calls: act as Meta, so the whole media path can be exercised without a WhatsApp account.
     if (url.pathname === "/simulate") {
-      const { sdp, origin, callId } = (await request.json()) as { sdp: string; origin: string; callId: string };
+      const { sdp, origin, callId, pipecat } = (await request.json()) as { sdp: string; origin: string; callId: string; pipecat?: boolean };
       this.#callId = callId;
       this.#simulated = true;
       await this.ctx.storage.put("callId", callId);
       await this.ctx.storage.put("simulated", true);
-      const answer = await this.#start(sdp, origin);
+      const answer = await this.#start(sdp, origin, pipecat);
       return answer ? Response.json({ callId, sdp: answer }) : Response.json({ error: "call not started" }, { status: 503 });
     }
     return new Response("not found", { status: 404 });
@@ -107,8 +111,14 @@ export class WhatsAppCall extends DurableObject<Env> {
     if (!this.#callId) return;
     console.log("whatsapp call time limit reached");
     await this.#voice.sayFinal(TIME_UP);
+    await this.#end("time limit");
+  }
+
+  /** End the call from our side. */
+  async #end(why: string) {
+    if (this.#ended) return;
     await this.#hangUp();
-    await this.#teardown("time limit");
+    await this.#teardown(why);
   }
 
   async #hangUp() {
@@ -119,7 +129,7 @@ export class WhatsAppCall extends DurableObject<Env> {
   // ---- call setup ----
 
   /** Answer the offer. Returns the SDP answer given to Meta, or null if the call was not taken. */
-  async #start(offerSdp: string, origin: string): Promise<string | null> {
+  async #start(offerSdp: string, origin: string, usePipecat?: boolean): Promise<string | null> {
     if (this.#started) return null;
     this.#started = true;
     try {
@@ -136,6 +146,18 @@ export class WhatsAppCall extends DurableObject<Env> {
       if (!mid) throw new Error("offer has no audio line");
       this.#mid = mid;
       console.log("whatsapp offer", JSON.stringify(offerSdp));
+      // Starts alongside the media setup; only answering waits for it.
+      const starting = startAgent(this.env, (p) => this.ctx.waitUntil(p), {
+        callId: this.#callId,
+        channel: "whatsapp",
+        inRate: this.#sttRate,
+        fallback: this.#voice,
+        onEnded: (why) => this.#end(why),
+        usePipecat,
+      }).then((agent) => {
+        this.#voice = agent;
+        if (this.#ended) agent.stop(); // they gave up while it was starting
+      });
       this.#session = await this.#sfu.newSession(true); // thirdparty: Renan's option for peers like WhatsApp
       // With a=ice-lite in the offer the SFU answers setup:passive; without it, setup:active (DTLS client), which is what Meta expects.
       const answer = keepSha256Fingerprints(await this.#sfu.publishBidirectional(this.#session, offerSdp.replace(/^a=ice-lite\r?\n/gm, ""), mid, CALLER_TRACK));
@@ -144,11 +166,33 @@ export class WhatsAppCall extends DurableObject<Env> {
       if (!this.#simulated) {
         // pre_accept lets Meta connect media before the call is answered; accept must carry the identical SDP.
         await this.#graph.preAccept(this.#callId, answer);
-        await this.#graph.accept(this.#callId, answer);
       }
+      await starting;
+      if (this.#ended) return null;
+      if (!this.#simulated) await this.#graph.accept(this.#callId, answer);
       this.#accepted = true;
-      await this.ctx.storage.setAlarm(Date.now() + MAX_CALL_MS);
+      await this.ctx.storage.setAlarm(Date.now() + backstopMs(this.#voice, MAX_CALL_MS));
 
+      // A test caller only gets the answer from our response, and sends no media until it has it.
+      if (this.#simulated) this.ctx.waitUntil(this.#connectMedia(origin).catch((error) => this.#failed(error)));
+      else await this.#connectMedia(origin);
+      return answer;
+    } catch (error) {
+      await this.#failed(error);
+      return null;
+    }
+  }
+
+  async #failed(error: unknown) {
+    console.error("whatsapp start failed", error instanceof SfuError ? error.code : error);
+    if (!this.#simulated) {
+      await (this.#accepted ? this.#graph.terminate(this.#callId) : this.#graph.reject(this.#callId)).catch(() => {});
+    }
+    await this.#teardown("setup failed");
+  }
+
+  /** The two SFU adapters that join the caller to the agent. */
+  async #connectMedia(origin: string) {
       const token = await adapterToken(this.env.SIP_SIGNING_SECRET, this.#callId);
       const wss = origin.replace(/^http/, "ws");
       const path = (kind: string) => `${wss}/adapter/wa/${kind}/${encodeURIComponent(this.#callId)}?token=${token}`;
@@ -157,15 +201,6 @@ export class WhatsAppCall extends DurableObject<Env> {
       // The caller's track only exists once Meta's media connects (ICE + DTLS), which takes a few seconds after accept.
       const egress = await retry(() => this.#sfu.createEgressAdapter({ sessionId: this.#session, trackName: CALLER_TRACK }, path("egress")), 40);
       this.#egressAdapterId = egress.adapterId;
-      return answer;
-    } catch (error) {
-      console.error("whatsapp start failed", error instanceof SfuError ? error.code : error);
-      if (!this.#simulated) {
-        await (this.#accepted ? this.#graph.terminate(this.#callId) : this.#graph.reject(this.#callId)).catch(() => {});
-      }
-      await this.#teardown("setup failed");
-      return null;
-    }
   }
 
   async #teardown(why: string) {
@@ -202,7 +237,7 @@ export class WhatsAppCall extends DurableObject<Env> {
               await new Promise((r) => setTimeout(r, 350));
             }
           }
-          await this.#voice.say(GREETING);
+          await this.#voice.greet(GREETING);
         } catch (error) {
           console.error("pull/greeting failed", error instanceof SfuError ? error.code : error);
           await this.#hangUp();

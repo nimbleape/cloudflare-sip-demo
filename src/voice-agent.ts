@@ -189,6 +189,11 @@ export class VoiceAgent {
     }
   }
 
+  /** The first thing the caller hears. */
+  greet(text: string) {
+    return this.say(text);
+  }
+
   /** One Aura request per sentence; its audio is streamed into the playout buffer as it arrives. */
   async say(text: string, turn = this.#turn) {
     if (!text) return;

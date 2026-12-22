@@ -1,10 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { decodePacket, g711To16k, guessLaw, type G711Law } from "./packet";
 import type { CallLimiter } from "./limiter";
+import { maskNumber } from "./mask";
+import { backstopMs, startAgent, type CallAgent } from "./pipecat-agent";
 import { Sfu, SfuError, type Track } from "./sfu";
 import { VoiceAgent } from "./voice-agent";
 
-const GREETING = "Good day, and welcome to the Cloudflare SIP demo line. How may I be of service?";
+export const GREETING = "Good day, and welcome to the Cloudflare SIP demo line. How may I be of service?";
 
 // This line is public, so every call is capped: Cloudflare has no max-duration setting for SIP calls
 // (only inactivity timeouts), so a Durable Object alarm ends it with a polite goodbye.
@@ -31,7 +33,7 @@ export async function adapterToken(secret: string, callId: string): Promise<stri
  */
 export class AgentCall extends DurableObject<Env> {
   #sfu = new Sfu(this.env.REALTIME_SFU_APP_ID, this.env.REALTIME_SFU_BEARER_TOKEN);
-  #voice = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p));
+  #voice: CallAgent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p)); // replaced by Pipecat when it starts
   #callId = "";
   #law: G711Law | null = null;
   #lastSample = 0;
@@ -74,8 +76,14 @@ export class AgentCall extends DurableObject<Env> {
     if (!this.#callId) return;
     console.log("call time limit reached", this.#callId);
     await this.#voice.sayFinal(TIME_UP);
+    await this.#hangUp("time limit");
+  }
+
+  /** End the call from our side. */
+  async #hangUp(why: string) {
+    if (this.#ended) return;
     await this.#sfu.terminateCall(this.#callId, "time_limit").catch((error) => console.error("terminate failed", error));
-    await this.#teardown("time limit");
+    await this.#teardown(why);
   }
 
   // ---- call setup ----
@@ -83,6 +91,13 @@ export class AgentCall extends DurableObject<Env> {
   async #start(origin: string) {
     if (this.#started) return;
     this.#started = true;
+    // Who rang, masked. The webhook omits the number, so ask for the call's state, without holding up the answer.
+    this.ctx.waitUntil(
+      this.#sfu
+        .getCall(this.#callId)
+        .then((call) => console.log("phone call from", maskNumber(call.sipFrom), this.#callId))
+        .catch((error) => console.error("caller lookup failed", error instanceof SfuError ? error.code : error)),
+    );
     try {
       // The line is public, so only MAX_CONCURRENT_CALLS calls run at once. The rest hear a busy tone.
       if (!(await limiterFor(this.env).acquire(this.#callId, MAX_CONCURRENT_CALLS, MAX_CALL_MS * 2))) {
@@ -92,10 +107,19 @@ export class AgentCall extends DurableObject<Env> {
         return;
       }
       this.#holdsSlot = true;
+      // Don't answer until the agent is ready: the caller hears ringing while Pipecat's container starts.
+      this.#voice = await startAgent(this.env, (p) => this.ctx.waitUntil(p), {
+        callId: this.#callId,
+        channel: "sip",
+        inRate: 16_000,
+        fallback: this.#voice,
+        onEnded: (why) => this.#hangUp(why),
+      });
+      if (this.#ended) return this.#voice.stop(); // they gave up while it was starting
       // Accept in silence first: the agent's track does not exist until our ingest socket is up.
       const state = await this.#sfu.acceptCall(this.#callId, []);
       if (!state.callsIngress) throw new SfuError(200, "no_callsIngress");
-      await this.ctx.storage.setAlarm(Date.now() + MAX_CALL_MS);
+      await this.ctx.storage.setAlarm(Date.now() + backstopMs(this.#voice, MAX_CALL_MS));
 
       const token = await adapterToken(this.env.SIP_SIGNING_SECRET, this.#callId);
       const wss = origin.replace(/^http/, "ws");
@@ -145,7 +169,7 @@ export class AgentCall extends DurableObject<Env> {
               await new Promise((r) => setTimeout(r, 300));
             }
           }
-          await this.#voice.say(GREETING);
+          await this.#voice.greet(GREETING);
         } catch (error) {
           console.error("mix/greeting failed", error instanceof SfuError ? error.code : error);
         }

@@ -1,0 +1,4 @@
+github.com/VoiceBlender/rnnoise-go v0.3.0 h1:X2MK3k6jmStDRuHl7o5muVRDPQtW9lUHEZF9edFxXxU=
+github.com/VoiceBlender/rnnoise-go v0.3.0/go.mod h1:BUtrncDe1lkAL0Hu5bWCLWxztywbBaRVwm4QKju+oxM=
+golang.org/x/sys v0.43.0 h1:Rlag2XtaFTxp19wS8MXlJwTvoh8ArU6ezoyFsMyCTNI=
+golang.org/x/sys v0.43.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
