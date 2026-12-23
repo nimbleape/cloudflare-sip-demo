@@ -3,6 +3,8 @@ import { type AgentCall, GREETING as PHONE_GREETING, TIME_UP } from "./agent";
 import { END_RESULT, END_TOOL_NAME } from "./end-call";
 import SYSTEM_PROMPT from "./system-prompt.md";
 import { runTool, TOOLS } from "./tools";
+import type { LogEntry } from "./vcon";
+import { toolEntry } from "./voice-agent";
 import { VOICE } from "./voice";
 import type { WhatsAppCall } from "./whatsapp-call";
 import { SEND_TOOL, SEND_TOOL_NAME, WHATSAPP_PROMPT, withOffer } from "./whatsapp-tools";
@@ -19,10 +21,8 @@ const TTS = "@cf/deepgram/aura-2-en";
 
 const PORT = 8080;
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000; // more than the longest hold plus call
-const KEEP_RECORDING_MS = 24 * 60 * 60 * 1000;
 const READY_MAX_MS = 20_000;
-const CHUNK = 1024 * 1024; // a SQLite-backed value can be at most 2 MB
-const RECORDING_NOTICE = "This call is being recorded."; // only spoken when the container is recording
+const RECORDING_NOTICE = "This call is being recorded, transcribed and summarised."; // only spoken when the container is recording
 
 // Flux settings Pipecat may put on the URL that we hand on to Workers AI.
 const FLUX_PARAMS = ["encoding", "sample_rate", "eot_threshold", "eager_eot_threshold", "eot_timeout_ms"];
@@ -35,8 +35,6 @@ export class PipecatBox extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/recording") return this.#recording();
-
     const channel: Channel = url.searchParams.get("channel") === "whatsapp" ? "whatsapp" : "sip";
     try {
       this.#starting ??= this.#start(channel).finally(() => (this.#starting = undefined));
@@ -80,30 +78,20 @@ export class PipecatBox extends DurableObject<Env> {
     }
     throw new Error("container did not become ready", { cause: lastError });
   }
-
-  async saveRecording(audio: ArrayBuffer): Promise<void> {
-    const chunks = Math.ceil(audio.byteLength / CHUNK);
-    for (let i = 0; i < chunks; i++) await this.ctx.storage.put(`rec:${i}`, audio.slice(i * CHUNK, (i + 1) * CHUNK));
-    await this.ctx.storage.put("rec", chunks);
-    await this.ctx.storage.setAlarm(Date.now() + KEEP_RECORDING_MS);
-  }
-
-  async #recording(): Promise<Response> {
-    const chunks = await this.ctx.storage.get<number>("rec");
-    if (!chunks) return new Response("no recording", { status: 404 });
-    const parts: ArrayBuffer[] = [];
-    for (let i = 0; i < chunks; i++) parts.push((await this.ctx.storage.get<ArrayBuffer>(`rec:${i}`))!);
-    return new Response(new Blob(parts), { headers: { "content-type": "audio/ogg" } });
-  }
-
-  /** Recordings are only kept for a day. */
-  async alarm(): Promise<void> {
-    await this.ctx.storage.deleteAll();
-  }
 }
 
 /** Runs in our Worker, so the container's AI requests use the Workers AI binding and need no keys. */
 export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Channel }> {
+  #call() {
+    const ns = this.ctx.props.channel === "whatsapp" ? this.env.WHATSAPP : this.env.AGENT;
+    return ns.get(ns.idFromName(this.ctx.props.callId)) as unknown as DurableObjectStub<AgentCall | WhatsAppCall>;
+  }
+
+  /** For the call's record. Never holds up the audio. */
+  #note(entry: LogEntry) {
+    this.ctx.waitUntil(Promise.resolve(this.#call().note(entry)).catch((error) => console.error("note failed", String(error))));
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const ai = this.env.AI as any;
@@ -125,9 +113,8 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
 
     if (url.pathname === "/recording" && request.method === "POST") {
       const audio = await request.arrayBuffer();
-      const box = this.env.PIPECAT.get(this.env.PIPECAT.idFromName(this.ctx.props.callId)) as unknown as DurableObjectStub<PipecatBox>;
-      await box.saveRecording(audio);
-      console.log("recording saved", this.ctx.props.callId, audio.byteLength);
+      await (this.#call() as DurableObjectStub<WhatsAppCall>).recorded(audio); // only WhatsApp calls are recorded
+      console.log("recording received", this.ctx.props.callId, audio.byteLength);
       return new Response("ok");
     }
 
@@ -158,6 +145,7 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
         }
       }
       console.log("tool", name, args, JSON.stringify(result));
+      if (name !== END_TOOL_NAME) this.#note(toolEntry(name, args, result));
       return Response.json(result);
     }
 
@@ -177,6 +165,7 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
       // Deepgram names voices "aura-2-<voice>-en"; Workers AI takes just the voice.
       const speaker = url.searchParams.get("model")?.match(/^aura-2-(\w+)-en$/)?.[1] ?? VOICE;
       console.log("agent:", text);
+      this.#note({ at: Date.now(), kind: "butler", text });
       const res = (await ai.run(
         TTS,
         { text, speaker, encoding: "linear16", container: "none", sample_rate: Number(url.searchParams.get("sample_rate") ?? 48000) },
@@ -191,7 +180,7 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
         const value = url.searchParams.get(key);
         if (value) options[key] = value;
       }
-      return relay((await ai.run(STT, options, { websocket: true })) as { webSocket?: WebSocket });
+      return relay((await ai.run(STT, options, { websocket: true })) as { webSocket?: WebSocket }, (text, startedAgo) => this.#note({ at: Date.now() - startedAgo, kind: "caller", text }));
     }
 
     return new Response("not found", { status: 404 });
@@ -199,7 +188,7 @@ export class AiProxy extends WorkerEntrypoint<Env, { callId: string; channel: Ch
 }
 
 /** Joins the container's WebSocket to the Flux one. */
-function relay(resp: { webSocket?: WebSocket }): Response {
+function relay(resp: { webSocket?: WebSocket }, heard: (text: string, startedAgoMs: number) => void): Response {
   const upstream = resp.webSocket;
   if (!upstream) return new Response("the model did not return a websocket", { status: 502 });
   upstream.accept();
@@ -207,7 +196,15 @@ function relay(resp: { webSocket?: WebSocket }): Response {
   server.accept();
   server.addEventListener("message", (e) => upstream.send(e.data));
   upstream.addEventListener("message", (e) => {
-    if (typeof e.data === "string" && e.data.includes("EndOfTurn")) console.log("stt", e.data.slice(0, 300));
+    if (typeof e.data === "string" && e.data.includes("EndOfTurn")) {
+      console.log("stt", e.data.slice(0, 300));
+      try {
+        const turn = JSON.parse(e.data) as { event?: string; transcript?: string; audio_window_end?: number; words?: { start?: number }[] };
+        // Flux's word times say how long before now the caller started, which the record needs to follow the audio.
+        const ago = ((turn.audio_window_end ?? 0) - (turn.words?.[0]?.start ?? turn.audio_window_end ?? 0)) * 1000;
+        if (turn.event === "EndOfTurn" && turn.transcript?.trim()) heard(turn.transcript.trim(), Math.max(0, ago));
+      } catch {}
+    }
     server.send(e.data);
   });
   server.addEventListener("close", () => upstream.close());

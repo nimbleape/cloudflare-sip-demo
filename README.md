@@ -61,6 +61,21 @@ Ask the butler for a recipe, the weather, a joke, the sleeps until Christmas, a 
 offers to send it to you on WhatsApp. It only sends after a yes, only to the person on the call, and at most five
 times. Recipes come from TheMealDB and weather from Open-Meteo (free for non-commercial use).
 
+## Each call as a vCon
+
+Every call is written up as a [vCon](https://datatracker.ietf.org/doc/draft-ietf-vcon-vcon-core/) (draft 05) with the
+transcript, what was looked up and sent, and a summary and mood from Workers AI. It is signed (RS256, with a
+self-signed certificate the demo makes for itself) and kept for 24 hours. It holds no phone number. On recorded calls it also carries the consent, as a
+[lawful basis](https://datatracker.ietf.org/doc/draft-howe-vcon-lawful-basis/) attachment: the caller is told, not asked.
+
+WhatsApp calls are also recorded, and the caller is told, then messaged a private link. There they can listen with the
+transcript following along, check the signature, redact a line (which makes a new signed version), download the vCon
+or delete it. Phone calls are not recorded and their callers get no link.
+
+The code is in `src/vcon.ts`, `src/sign.ts`, `src/call-record.ts` and `src/pages.ts`. If a `VCON_API_KEY` secret is
+set, the signed records are also posted to [vcon.store](https://vcon.store), whose SCITT ledger then shows on the call
+page. Redacting or deleting removes the original there too.
+
 ## Run your own
 
 You need a Cloudflare account with Realtime SFU, Workers AI, Durable Objects and
@@ -78,6 +93,8 @@ pnpm run types && pnpm run check
 The Worker name is set in `cloudflare.config.ts`; change it, and the `worker:` fields that repeat it, if you want
 another one.
 
+0. **Your domain:** change `domains` in `cloudflare.config.ts` and `SITE` in `src/vcon.ts`, or remove `domains` and
+   set `SITE` to your `workers.dev` address.
 1. **SFU app:** `pnpm exec cf realtime sfu apps create --name sip-demo`. The secret is shown once.
 2. **Deploy**, uploading the secrets: `pnpm exec cf deploy --secrets-file .dev.vars`. Every name listed in
    `cloudflare.config.ts` must have a line in the file, though the SIP config values can be placeholders at first.

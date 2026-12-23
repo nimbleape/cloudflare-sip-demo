@@ -18,6 +18,9 @@ export default defineConfig({
 		name: "cloudflare-sip-demo",
 		compatibilityDate: "2026-12-01",
 		entrypoint,
+		// Call pages. The webhooks still point at workers.dev, which a custom domain would otherwise switch off.
+		domains: ["butler.nimbleape.xyz"],
+		workersDev: true,
 		observability: { enabled: true },
 		env: {
 			ROOM: bindings.durableObject({
@@ -43,6 +46,10 @@ export default defineConfig({
 			PIPECAT: bindings.durableObject({
 				worker: "cloudflare-sip-demo",
 				exportName: "PipecatBox",
+			}),
+			RECORD: bindings.durableObject({
+				worker: "cloudflare-sip-demo",
+				exportName: "CallRecord",
 			}),
 			AI: bindings.ai({}),
 			// Secrets the Worker reads. Values come from .dev.vars locally and `wrangler secret bulk` / `--secrets-file` when deployed.
@@ -71,6 +78,9 @@ export default defineConfig({
 				storage: "sqlite",
 			}),
 			WhatsAppCall: exports.durableObject({
+				storage: "sqlite",
+			}),
+			CallRecord: exports.durableObject({
 				storage: "sqlite",
 			}),
 			PipecatBox: exports.durableObject({

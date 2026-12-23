@@ -1,12 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import { decodePacket, g711To16k, guessLaw, type G711Law } from "./packet";
 import type { CallLimiter } from "./limiter";
+import { note, record } from "./call-record";
 import { maskNumber } from "./mask";
 import { backstopMs, startAgent, type CallAgent } from "./pipecat-agent";
 import { Sfu, SfuError, type Track } from "./sfu";
+import type { LogEntry } from "./vcon";
 import { VoiceAgent } from "./voice-agent";
 
-export const GREETING = "Good day, and welcome to the Cloudflare SIP demo line. How may I be of service?";
+export const GREETING = "Good day, and welcome to the Cloudflare SIP demo line. This call is saved as a vCon. How may I be of service?";
 
 // This line is public, so every call is capped: Cloudflare has no max-duration setting for SIP calls
 // (only inactivity timeouts), so a Durable Object alarm ends it with a polite goodbye.
@@ -38,7 +40,13 @@ export class AgentCall extends DurableObject<Env> {
   #builtInAgent(): VoiceAgent {
     const agent = new VoiceAgent(this.env, (p) => this.ctx.waitUntil(p));
     agent.onEndCall = () => void this.endAfterGoodbye();
+    agent.onLog = (entry) => this.ctx.waitUntil(this.note(entry));
     return agent;
+  }
+
+  /** Note something for this call's record. */
+  async note(entry: LogEntry): Promise<void> {
+    await note(this.ctx.storage, entry);
   }
 
   /** The `end_call` tool, for either agent. */
@@ -129,6 +137,7 @@ export class AgentCall extends DurableObject<Env> {
       if (this.#ended) return this.#voice.stop(); // they gave up while it was starting
       // Accept in silence first: the agent's track does not exist until our ingest socket is up.
       const state = await this.#sfu.acceptCall(this.#callId, []);
+      await this.ctx.storage.put("startedAt", Date.now());
       if (!state.callsIngress) throw new SfuError(200, "no_callsIngress");
       await this.ctx.storage.setAlarm(Date.now() + backstopMs(this.#voice, MAX_CALL_MS));
 
@@ -152,6 +161,7 @@ export class AgentCall extends DurableObject<Env> {
     if (this.#ended) return;
     this.#ended = true;
     console.log("agent teardown", this.#callId, why);
+    this.ctx.waitUntil(record(this.env, this.ctx.storage, "sip").catch((error) => console.error("record failed", error)));
     this.ctx.storage.deleteAlarm().catch(() => {});
     if (this.#holdsSlot) {
       this.#holdsSlot = false;

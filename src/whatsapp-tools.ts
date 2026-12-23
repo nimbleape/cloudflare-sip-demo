@@ -33,3 +33,24 @@ export function withOffer(name: string, result: unknown): unknown {
   if (!result || typeof result !== "object" || "error" in result) return result;
   return { ...result, then: 'Tell them, then ask exactly "Shall I send that to you on WhatsApp?". Offer nothing else: you cannot set reminders or send updates.' };
 }
+
+const YES = /^\W*(?:(?:um+|uh+|er+|erm|hmm+|ah|oh|well)\W+)*(i suppose|i guess|yes|yeah|yep|yup|sure|please|ok|okay|go on|go ahead|go for it|do it|do please|do so|of course|yes please|that'?d be|that would be|why not|i would|absolutely|certainly|definitely|lovely|great|that would)\b/i;
+const NO = /\b(no|nope|not|don't|do not|never)\b/i;
+
+/**
+ * Has the caller agreed to a message? The prompt tells the model to ask first, but a small model doesn't always, so this
+ * decides from what was actually said: the caller's latest words ask for it, or say yes to being asked.
+ */
+export function agreedToSend(said: { kind: string; text?: string }[]): boolean {
+  const turns = said.filter((e) => e.kind === "caller" || e.kind === "butler");
+  let last = turns.length - 1;
+  while (last >= 0 && turns[last].kind !== "caller") last--;
+  if (last < 0) return false;
+  const words = turns[last].text ?? "";
+  if (NO.test(words)) return false;
+  if (/\b(send|text|message|whatsapp)\b/i.test(words)) return true;
+  // The butler's question is the last thing it said before they answered, possibly over several sentences.
+  let asked = "";
+  for (let i = last - 1; i >= 0 && turns[i].kind === "butler"; i--) asked = `${turns[i].text} ${asked}`;
+  return YES.test(words) && /\b(send|whatsapp)\b[^.!]*\?/i.test(asked);
+}

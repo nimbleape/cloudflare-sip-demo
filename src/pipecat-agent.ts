@@ -6,8 +6,8 @@ import { FRAME_MONO_BYTES, FRAME_MS, FRAME_SAMPLES, RATE } from "./voice";
 
 /** Which agent answers real calls: Pipecat in a container, or (false) the hand-built `VoiceAgent`. */
 export const PIPECAT_ON_LIVE_CALLS = true;
-/** Recording real callers is off until someone decides otherwise. When on, the greeting says so. */
-const RECORD = false;
+/** WhatsApp callers are recorded, and told so: they are sent a link to listen and delete. Phone callers get no link. */
+const RECORD_CHANNEL: Channel = "whatsapp";
 
 const READY_BUDGET_MS = 12_000; // a SIP call that isn't answered in about 30 s is dropped by Cloudflare
 
@@ -39,6 +39,9 @@ export async function startAgent(env: Env, waitUntil: (p: Promise<unknown>) => v
   }
 }
 
+/** Whether this agent is recording the call. */
+export const isRecording = (agent: CallAgent) => agent instanceof PipecatAgent && agent.recording;
+
 /** The container enforces the time limit for Pipecat calls, so our own alarm is only a backstop. */
 export const backstopMs = (agent: CallAgent, maxCallMs: number) => (agent instanceof PipecatAgent ? maxCallMs + 45_000 : maxCallMs);
 
@@ -66,10 +69,14 @@ class PipecatAgent implements CallAgent {
     this.#options = options;
   }
 
+  get recording() {
+    return this.#options.channel === RECORD_CHANNEL;
+  }
+
   async connect(env: Env): Promise<void> {
     const { callId, channel, inRate } = this.#options;
     const box = env.PIPECAT.get(env.PIPECAT.idFromName(callId));
-    const query = `channel=${channel}&rate=${inRate}&out_rate=${RATE}&hold=1&record=${RECORD ? 1 : 0}`;
+    const query = `channel=${channel}&rate=${inRate}&out_rate=${RATE}&hold=1&record=${channel === RECORD_CHANNEL ? 1 : 0}`;
     const response = await box.fetch(`https://box/call?${query}`, { headers: { Upgrade: "websocket" } });
     const ws = response.webSocket;
     if (!ws) throw new Error(`no websocket (${response.status})`);

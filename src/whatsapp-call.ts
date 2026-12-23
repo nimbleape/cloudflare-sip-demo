@@ -1,14 +1,16 @@
 import { maskNumber } from "./mask";
-import { backstopMs, startAgent, type CallAgent } from "./pipecat-agent";
+import { backstopMs, isRecording, startAgent, type CallAgent } from "./pipecat-agent";
 import { DurableObject } from "cloudflare:workers";
 import { adapterToken, limiterFor, MAX_CALL_MS, MAX_CONCURRENT_CALLS, TIME_UP } from "./agent";
 import { decodePacket, stereo48ToMono16k, stereo48ToMono48k } from "./packet";
+import { note, record, recordAudio } from "./call-record";
+import type { LogEntry } from "./vcon";
 import { cardFor, keep, type Kind, KIND_OF_TOOL, type Lookup } from "./cards";
 import { Sfu, SfuError, type Track } from "./sfu";
 import { runTool, TOOLS } from "./tools";
 import { VoiceAgent } from "./voice-agent";
 import { audioMid, keepSha256Fingerprints, WhatsAppCalls, type WhatsAppCallEvent } from "./whatsapp";
-import { SEND_TOOL, SEND_TOOL_NAME, WHATSAPP_PROMPT, withOffer } from "./whatsapp-tools";
+import { agreedToSend, SEND_TOOL, SEND_TOOL_NAME, WHATSAPP_PROMPT, withOffer } from "./whatsapp-tools";
 
 const REPLY = "Try out the demo by calling. Tap the button to talk to our AI butler.";
 const REPLY_FALLBACK = "Try out the demo by calling. Tap the phone icon at the top of this chat to talk to our AI butler.";
@@ -19,7 +21,7 @@ const TYPING_MS = 2_000;
 /** Most messages one call can have sent. */
 const MAX_SENDS = 5;
 
-export const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. How may I be of service?";
+export const GREETING = "Good day, and welcome to the Cloudflare demo line, on WhatsApp. I'll message you a record of this call afterwards. How may I be of service?";
 
 /** The name of the WhatsApp caller's transceiver in the SFU. The agent's track is pulled into it as `#wa-mic`. */
 const CALLER_TRACK = "wa-mic";
@@ -50,7 +52,40 @@ export class WhatsAppCall extends DurableObject<Env> {
       },
     });
     agent.onEndCall = () => void this.endAfterGoodbye();
+    agent.onLog = (entry) => this.ctx.waitUntil(this.note(entry));
     return agent;
+  }
+
+  /** Note something for this call's record. */
+  async note(entry: LogEntry): Promise<void> {
+    await note(this.ctx.storage, entry);
+  }
+
+  /** The container's recording of the call. */
+  async recorded(audio: ArrayBuffer): Promise<void> {
+    await recordAudio(this.env, this.ctx.storage, audio);
+  }
+
+  /** The call is over: keep its vCon, and send the caller the link to it. */
+  async #record() {
+    try {
+      const to = await this.ctx.storage.get<string>("from");
+      const made = await record(this.env, this.ctx.storage, "whatsapp");
+      if (!made) return;
+      // The link is what protects the record, so it is only ever logged for test calls.
+      if (this.#simulated) console.log("simulated record", made.url);
+      else if (to && made.callerSpoke) {
+        const body = "*Your call, as a vCon*\nWhat you both said, what was looked up and what was sent.";
+        const button = { label: "View your call", url: made.url };
+        await this.#graph
+          .sendCard(to, { body, footer: "Kept for 24 hours • delete it any time", button })
+          .catch(() => this.#graph.sendText(to, `${body}\n${made.url}`));
+      }
+    } catch (error) {
+      console.error("record failed", error);
+    } finally {
+      await this.ctx.storage.delete("from");
+    }
   }
 
   /** The `end_call` tool, for either agent. */
@@ -152,6 +187,8 @@ export class WhatsAppCall extends DurableObject<Env> {
       const to = await this.ctx.storage.get<string>("from");
       const simulated = (await this.ctx.storage.get<boolean>("simulated")) ?? false;
       if (!to && !simulated) return { sent: false, reason: "no number to send to" };
+      const said = [...(await this.ctx.storage.list<LogEntry>({ prefix: "log:" })).values()];
+      if (!agreedToSend(said)) return { sent: false, reason: 'they have not agreed: ask "Shall I send that to you on WhatsApp?" and wait for a yes' };
       const lookups = (await this.ctx.storage.get<Lookup[]>(`looked:${what}`)) ?? [];
       const card = await cardFor(what!, lookups, (await this.ctx.storage.get<string>("origin")) ?? "");
       if (!card) return { sent: false, reason: "nothing has been looked up to send" };
@@ -165,6 +202,7 @@ export class WhatsAppCall extends DurableObject<Env> {
         if (card.followUp) await this.#graph.sendText(to!, card.followUp);
       }
       console.log("sent to whatsapp caller", what);
+      await this.note({ at: Date.now(), kind: "sent", text: [card.body, card.followUp].filter(Boolean).join("\n\n") });
       return { sent: true };
     } catch (error) {
       console.error("send to caller failed", error);
@@ -205,6 +243,7 @@ export class WhatsAppCall extends DurableObject<Env> {
       // Same line cap as the phone numbers. A busy WhatsApp line is rejected through Meta's API.
       if (!(await limiterFor(this.env).acquire(this.#callId, MAX_CONCURRENT_CALLS, MAX_CALL_MS * 2))) {
         console.log("whatsapp line busy, rejecting");
+        await this.ctx.storage.delete("from");
         this.#ended = true;
         if (!this.#simulated) await this.#graph.reject(this.#callId).catch((error) => console.error("reject failed", error));
         return null;
@@ -240,6 +279,7 @@ export class WhatsAppCall extends DurableObject<Env> {
       if (this.#ended) return null;
       if (!this.#simulated) await this.#graph.accept(this.#callId, answer);
       this.#accepted = true;
+      await this.ctx.storage.put("startedAt", Date.now());
       await this.ctx.storage.setAlarm(Date.now() + backstopMs(this.#voice, MAX_CALL_MS));
 
       // A test caller only gets the answer from our response, and sends no media until it has it.
@@ -277,7 +317,7 @@ export class WhatsAppCall extends DurableObject<Env> {
     this.#ended = true;
     console.log("whatsapp teardown", why);
     this.ctx.storage.deleteAlarm().catch(() => {});
-    this.ctx.storage.delete("from").catch(() => {});
+    this.ctx.waitUntil(this.#record()); // forgets their number when it has finished
     if (this.#holdsSlot) {
       this.#holdsSlot = false;
       limiterFor(this.env).release(this.#callId).catch(() => {});
@@ -307,6 +347,8 @@ export class WhatsAppCall extends DurableObject<Env> {
               await new Promise((r) => setTimeout(r, 350));
             }
           }
+          // Recording starts with the greeting; the record times the transcript from here.
+          if (isRecording(this.#voice)) await this.ctx.storage.put("audioAt", Date.now());
           await this.#voice.greet(GREETING);
         } catch (error) {
           console.error("pull/greeting failed", error instanceof SfuError ? error.code : error);

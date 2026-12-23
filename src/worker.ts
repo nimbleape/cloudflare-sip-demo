@@ -1,7 +1,9 @@
 import { AgentCall, adapterToken } from "./agent";
 import { Announcer } from "./announcer";
+import { CallRecord } from "./call-record";
 import { CallLimiter } from "./limiter";
 import { getOrder } from "./orders";
+import { pages } from "./pages";
 import { AiProxy, PipecatBox } from "./pipecat";
 import { Room } from "./room";
 import { Sfu, SfuError } from "./sfu";
@@ -11,7 +13,7 @@ import { WEATHER_IMAGES } from "./weather-images";
 import { parseCallEvents, parseInboundMessages, verifyMetaSignature } from "./whatsapp";
 import { WhatsAppCall } from "./whatsapp-call";
 
-export { AgentCall, AiProxy, Announcer, CallLimiter, PipecatBox, Room, WhatsAppCall };
+export { AgentCall, AiProxy, Announcer, CallLimiter, PipecatBox, CallRecord, Room, WhatsAppCall };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -117,6 +119,9 @@ export default {
       return env.WHATSAPP.get(env.WHATSAPP.idFromName(id)).fetch(request);
     }
 
+    const web = await pages(request, env);
+    if (web) return web;
+
     const picture = url.pathname.match(/^\/img\/(weather|card)\/([a-z-]+)\.jpg$/);
     const pictures = picture?.[1] === "card" ? CARD_IMAGES : WEATHER_IMAGES;
     if (picture && request.method === "GET" && Object.hasOwn(pictures, picture[2])) {
@@ -128,13 +133,6 @@ export default {
     if (order && request.method === "GET") {
       const found = getOrder(Number(order[1]));
       return found ? json(found) : json({ error: "no such order" }, 404);
-    }
-
-    // A Pipecat call's recording, if recording is switched on. Kept for a day.
-    const recording = url.pathname.match(/^\/api\/recording\/([^/]+)$/);
-    if (recording && request.method === "GET") {
-      if (!allowed(request, env)) return json({ error: "passcode required" }, 401);
-      return env.PIPECAT.get(env.PIPECAT.idFromName(decodeURIComponent(recording[1]))).fetch("https://box/recording");
     }
 
     if (url.pathname === "/ws") {

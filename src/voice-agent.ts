@@ -1,4 +1,5 @@
 import { END_RESULT, END_TOOL_NAME, untilQuiet } from "./end-call";
+import type { LogEntry } from "./vcon";
 import { encodePacket, monoToStereo } from "./packet";
 import SYSTEM_PROMPT from "./system-prompt.md";
 import { runTool, TOOLS } from "./tools";
@@ -37,6 +38,8 @@ export class VoiceAgent {
 
   /** Set by the call's owner: the model has asked to hang up. */
   onEndCall: () => void = () => {};
+  /** Set by the call's owner: what was said and looked up, for the call's record. */
+  onLog: (entry: LogEntry) => void = () => {};
   #tools: unknown[] = TOOLS;
   #runTool = runTool;
 
@@ -151,6 +154,7 @@ export class VoiceAgent {
   async #reply(transcript: string) {
     const turn = ++this.#turn;
     console.log("caller:", transcript);
+    this.onLog({ at: Date.now(), kind: "caller", text: transcript });
     this.#history.push({ role: "user", content: transcript });
     try {
       // The model may answer, or ask for tools (then we run them and let it continue), at most 3 rounds.
@@ -196,6 +200,7 @@ export class VoiceAgent {
           if (ending) this.onEndCall();
           const result = ending ? END_RESULT : await this.#runTool(c.name, c.args);
           console.log("tool", c.name, c.args, JSON.stringify(result));
+          if (!ending) this.onLog(toolEntry(c.name, c.args, result));
           this.#history.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(result) });
         }
       }
@@ -213,6 +218,7 @@ export class VoiceAgent {
   async say(text: string, turn = this.#turn) {
     if (!text) return;
     console.log("agent:", text);
+    this.onLog({ at: Date.now(), kind: "butler", text });
     const abort = new AbortController();
     this.#ttsAbort = abort;
     try {
@@ -266,6 +272,16 @@ export class VoiceAgent {
       } catch {}
     }
   }
+}
+
+/** A tool call for the record, without the nudge we add for the model's benefit. */
+export function toolEntry(name: string, argsJson: string, result: unknown): LogEntry {
+  let args: Record<string, unknown> = {};
+  try {
+    args = JSON.parse(argsJson || "{}");
+  } catch {}
+  const { then: _, ...rest } = (result ?? {}) as Record<string, unknown>;
+  return { at: Date.now(), kind: "tool", name, args, result: rest };
 }
 
 /** Yield text tokens from a Workers AI server-sent-event stream (native or OpenAI-style chunks). */
